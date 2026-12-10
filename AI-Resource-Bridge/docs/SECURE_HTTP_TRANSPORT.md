@@ -2,7 +2,7 @@
 
 ## Status
 
-This change defines and tests the JavaScript policy orchestrator and native single-hop interface. It does **not** add a real HTTP implementation. No public-web source or download flow may use it until the Android native implementation exists and is independently tested.
+The JavaScript policy orchestrator and native single-hop contract are implemented and tested with a fake client. A production Android HTTP implementation is **not yet present**. No public-web source or download flow may use this transport until the Android implementation exists and is independently tested.
 
 ## Responsibilities
 
@@ -12,20 +12,29 @@ This change defines and tests the JavaScript policy orchestrator and native sing
 - Redirects are manual: native executes one hop only. JavaScript reads Location, resolves it against the current URL, validates the next destination including DNS answers, then calls native again.
 - Response bytes and status are checked again at the JavaScript boundary.
 
-## Required Android implementation (not present)
+## Native bridge cancellation contract
 
-1. Disable OkHttp automatic redirects and execute exactly one HTTP hop.
-2. Resolve/consume only the supplied validated IP set for the connection; never perform an unconstrained second DNS lookup. Revalidate address syntax/ranges natively.
-3. Preserve the original hostname for TLS SNI and certificate/hostname verification. Never disable certificate validation.
-4. Enforce timeout and response byte cap while reading the stream, before returning bytes across the React Native bridge. Reject excessive Content-Length early, but do not rely on it as the only size control.
-5. Honor cancellation and close response/body/socket on cancellation, timeout, or limit violation.
-6. Return normalized headers and raw bytes for that single hop. Never follow Location natively.
-7. Do not forward cookies, Authorization, proxy credentials, or ambient app credentials.
+AbortSignal objects do not cross the React Native native-module boundary. The bridge therefore uses an explicit request ID:
 
-## Expo integration decision
+1. JavaScript assigns a unique-in-process requestId to each native hop.
+2. Native `executeOnce(request)` registers the active OkHttp Call under that ID and returns a promise for exactly one hop.
+3. JavaScript invokes native `cancel(requestId)` when its AbortSignal fires.
+4. Native cancellation calls `Call.cancel()`, closes the active response/body/socket, and rejects the pending executeOnce promise with a stable cancellation error.
+5. Native cancellation is idempotent. A late cancel for an already-finished request is a no-op.
 
-The app currently has no Android native module. The interface is platform-neutral. Add the Android implementation as a local Expo module with a config plugin or a documented prebuild/bare workflow, then verify an Android build. A JavaScript fetch fallback is forbidden because it cannot guarantee use of the validated IP addresses.
+The JavaScript layer also rejects promptly on abort; native cancellation remains mandatory to stop network and stream work rather than merely abandoning the promise.
+
+## Required Android implementation
+
+1. Use a local Expo module in `modules/secure-http-transport`, registered through Expo Autolinking.
+2. Disable OkHttp automatic redirects and execute exactly one HTTP hop.
+3. Resolve/consume only the supplied validated IP set for the connection; never perform an unconstrained second DNS lookup. Revalidate address syntax/ranges natively.
+4. Preserve the original hostname for TLS SNI and certificate/hostname verification. Never disable certificate validation.
+5. Enforce timeout and response byte cap while reading the stream, before returning bytes across the React Native bridge. Reject excessive Content-Length early, but do not rely on it as the only size control.
+6. Honor cancellation and close response/body/socket on cancellation, timeout, or limit violation.
+7. Return normalized headers and raw bytes for that single hop. Never follow Location natively.
+8. Do not forward cookies, Authorization, proxy credentials, or ambient app credentials.
 
 ## Test boundary
 
-Tests use an injected fake native client to verify policy orchestration, redirect revalidation, limits, and fail-closed behavior. They do not prove DNS pinning, TLS behavior, socket cancellation, or Android native correctness.
+Current JavaScript tests use an injected fake native client to verify policy orchestration, redirect revalidation, limits, and cancellation signaling. They do not prove DNS pinning, TLS behavior, socket cancellation, or Android native correctness. Those require Android/JVM tests and a real Android build.
