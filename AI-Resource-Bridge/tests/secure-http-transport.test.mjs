@@ -4,17 +4,22 @@ import { createSecureHttpTransport } from "../src/security/secure-http-transport
 
 function makeHarness(routes) {
   const calls = [];
+  const cancelled = [];
   const guard = { async validate(input) {
     const url = new URL(input);
     return { url: url.toString(), hostname: url.hostname, addresses: ["8.8.8.8"] };
   }};
-  const nativeClient = { async executeOnce(request) {
-    calls.push(request);
-    const response = routes[request.url];
-    if (!response) throw new Error("Unexpected test route");
-    return response;
-  }};
-  return { transport: createSecureHttpTransport({ guard, nativeClient }), calls };
+  const nativeClient = {
+    async executeOnce(request) {
+      calls.push(request);
+      const response = routes[request.url];
+      if (typeof response === "function") return response(request);
+      if (!response) throw new Error("Unexpected test route");
+      return response;
+    },
+    cancel(requestId) { cancelled.push(requestId); }
+  };
+  return { transport: createSecureHttpTransport({ guard, nativeClient }), calls, cancelled };
 }
 const bytes = new Uint8Array([1, 2, 3]);
 
@@ -29,6 +34,7 @@ test("single-hop request carries pinned addresses and bounded defaults", async (
   assert.deepEqual(h.calls[0].pinnedAddresses, ["8.8.8.8"]);
   assert.equal(h.calls[0].automaticRedirects, false);
   assert.equal(h.calls[0].maxBytes, 5 * 1024 * 1024);
+  assert.match(h.calls[0].requestId, /^secure-http-\\d+$/);
 });
 
 test("redirect target is revalidated before the next native hop", async () => {
@@ -71,7 +77,29 @@ test("rejects non-HTTPS and malformed native responses", async () => {
   await assert.rejects(h.transport.request("http://plain.example/file"));
   const bad = createSecureHttpTransport({
     guard: { validate: async url => ({ url, hostname: "bad.example", addresses: ["8.8.8.8"] }) },
-    nativeClient: { executeOnce: async () => ({ status: 200, headers: {}, body: "not bytes" }) }
+    nativeClient: { executeOnce: async () => ({ status: 200, headers: {}, body: "not bytes" }), cancel() {} }
   });
   await assert.rejects(bad.request("https://bad.example/"), /must be bytes/);
+});
+
+test("abort invokes native cancellation and rejects with AbortError", async () => {
+  const url = "https://slow.example/file";
+  const controller = new AbortController();
+  const h = makeHarness({ [url]: () => new Promise(() => {}) });
+  const pending = h.transport.request(url, { signal: controller.signal });
+  await new Promise(resolve => setImmediate(resolve));
+  controller.abort();
+  await assert.rejects(pending, error => error.name === "AbortError");
+  assert.equal(h.cancelled.length, 1);
+  assert.equal(h.cancelled[0], h.calls[0].requestId);
+  assert.equal("signal" in h.calls[0], false);
+});
+
+test("an already-aborted signal never starts a native request", async () => {
+  const url = "https://cancelled.example/file";
+  const controller = new AbortController();
+  controller.abort();
+  const h = makeHarness({ [url]: { status: 200, headers: {}, body: bytes } });
+  await assert.rejects(h.transport.request(url, { signal: controller.signal }), error => error.name === "AbortError");
+  assert.equal(h.calls.length, 0);
 });
