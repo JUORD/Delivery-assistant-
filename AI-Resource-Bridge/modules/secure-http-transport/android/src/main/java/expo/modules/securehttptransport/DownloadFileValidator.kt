@@ -39,7 +39,7 @@ internal object DownloadFileValidator {
   }
 
   private fun validateGlb(file: File) {
-    if (file.length() < 20L) throw IOException("GLB file is too short.")
+    if (file.length() < 24L) throw IOException("GLB file is too short.")
     RandomAccessFile(file, "r").use { input ->
       val magic = ByteArray(4)
       input.readFully(magic)
@@ -48,17 +48,44 @@ internal object DownloadFileValidator {
       }
       val version = readUInt32LE(input)
       val declaredLength = readUInt32LE(input)
-      val jsonChunkLength = readUInt32LE(input)
-      val jsonChunkType = ByteArray(4)
-      input.readFully(jsonChunkType)
-      if (version != 2L || declaredLength != file.length() ||
-        jsonChunkLength < 4L || jsonChunkLength % 4L != 0L ||
-        20L + jsonChunkLength != file.length() ||
-        !jsonChunkType.contentEquals(byteArrayOf(0x4a, 0x53, 0x4f, 0x4e))) {
+      if (version != 2L || declaredLength != file.length()) {
         throw IOException("GLB header is invalid.")
       }
-      val firstJsonByte = input.readUnsignedByte()
-      if (firstJsonByte != 0x7b) throw IOException("GLB JSON chunk is invalid.")
+
+      var offset = 12L
+      var chunkIndex = 0
+      while (offset < file.length()) {
+        if (file.length() - offset < 8L) throw IOException("GLB chunk header is truncated.")
+        input.seek(offset)
+        val chunkLength = readUInt32LE(input)
+        val chunkType = ByteArray(4)
+        input.readFully(chunkType)
+        val dataStart = offset + 8L
+        val chunkEnd = dataStart + chunkLength
+        if (chunkLength < 4L || chunkLength % 4L != 0L || chunkEnd > file.length()) {
+          throw IOException("GLB chunk length is invalid.")
+        }
+
+        if (chunkIndex == 0) {
+          if (!chunkType.contentEquals(byteArrayOf(0x4a, 0x53, 0x4f, 0x4e))) {
+            throw IOException("GLB must begin with a JSON chunk.")
+          }
+          input.seek(dataStart)
+          if (input.readUnsignedByte() != 0x7b) {
+            throw IOException("GLB JSON chunk is invalid.")
+          }
+        } else if (chunkIndex == 1) {
+          if (!chunkType.contentEquals(byteArrayOf(0x42, 0x49, 0x4e, 0x00))) {
+            throw IOException("GLB optional binary chunk is invalid.")
+          }
+        } else {
+          throw IOException("GLB contains an unsupported extra chunk.")
+        }
+
+        offset = chunkEnd
+        chunkIndex += 1
+      }
+      if (chunkIndex !in 1..2) throw IOException("GLB chunk layout is invalid.")
     }
   }
 
