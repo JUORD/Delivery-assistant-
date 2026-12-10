@@ -54,6 +54,40 @@ class DownloadFileValidatorTest {
   }
 
   @Test
+  fun acceptsPngSignatureAndJpegBoundaryMarkers() {
+    val png = ByteArray(24)
+    val pngSignature = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
+    pngSignature.copyInto(png, 0)
+    byteArrayOf(0x49, 0x48, 0x44, 0x52).copyInto(png, 12)
+    val pngFile = tempFile(png)
+    val jpegFile = tempFile(byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 0xd9.toByte()))
+    try {
+      assertEquals("png", DownloadFileValidator.validate(pngFile, "png", "image/png").extension)
+      assertEquals("jpeg", DownloadFileValidator.validate(jpegFile, "jpeg", "image/jpeg").extension)
+    } finally {
+      pngFile.delete()
+      jpegFile.delete()
+    }
+  }
+
+  @Test
+  fun rejectsInvalidPngAndJpegSignatures() {
+    val png = tempFile(ByteArray(24))
+    val jpeg = tempFile(byteArrayOf(0, 0, 0, 0))
+    try {
+      assertThrows(IOException::class.java) {
+        DownloadFileValidator.validate(png, "png", "image/png")
+      }
+      assertThrows(IOException::class.java) {
+        DownloadFileValidator.validate(jpeg, "jpg", "image/jpeg")
+      }
+    } finally {
+      png.delete()
+      jpeg.delete()
+    }
+  }
+
+  @Test
   fun rejectsUnsupportedExtensionsAndMissingMime() {
     val file = tempFile(ByteArray(32))
     try {
