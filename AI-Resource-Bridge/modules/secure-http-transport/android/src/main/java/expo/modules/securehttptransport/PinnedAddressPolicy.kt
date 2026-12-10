@@ -32,7 +32,7 @@ internal object PinnedAddressPolicy {
   fun parsePublicIpv4(value: String): InetAddress {
     val octets = value.split('.')
     require(octets.size == 4) { "Only IPv4 addresses are supported by this transport." }
-    require(octets.all { it.isNotEmpty() && it.all(Char::isDigit) }) {
+    require(octets.all { it.isNotEmpty() && it.all { character -> character in '0'..'9' } }) {
       "Pinned IPv4 address is malformed."
     }
     require(octets.all { it == "0" || !it.startsWith('0') }) {
