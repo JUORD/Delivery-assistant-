@@ -34,6 +34,7 @@ internal class SecureHttpTransport(
 
   private val lifecycleLock = Any()
   private val activeCalls = mutableMapOf<String, okhttp3.Call>()
+  private val reservedRequestIds = linkedSetOf<String>()
   private val cancelledBeforeStart = linkedSetOf<String>()
   private val completedRequestIds = linkedSetOf<String>()
 
@@ -63,11 +64,15 @@ internal class SecureHttpTransport(
         throw IOException("Request was cancelled.")
       }
       require(!activeCalls.containsKey(request.requestId) &&
+        !reservedRequestIds.contains(request.requestId) &&
         !completedRequestIds.contains(request.requestId)) {
         "Native request ID has already been used."
       }
+      reservedRequestIds.add(request.requestId)
     }
 
+    var client: OkHttpClient? = null
+    try {
     val clientBuilder = OkHttpClient.Builder()
       .dns(dnsFactory(request.hostname, request.pinnedAddresses))
       .followRedirects(false)
@@ -79,7 +84,7 @@ internal class SecureHttpTransport(
       .callTimeout(request.timeoutMs.toLong(), TimeUnit.MILLISECONDS)
       .connectionPool(ConnectionPool(0, 1, TimeUnit.NANOSECONDS))
     configureClientForTesting(clientBuilder)
-    val client = clientBuilder.build()
+    client = clientBuilder.build()
 
     val builder = Request.Builder().url(request.url)
     if (request.method == "HEAD") builder.head() else builder.get()
@@ -87,27 +92,26 @@ internal class SecureHttpTransport(
 
     val call = client.newCall(builder.build())
     synchronized(lifecycleLock) {
-      require(!activeCalls.containsKey(request.requestId) &&
-        !completedRequestIds.contains(request.requestId)) {
-        "Native request ID has already been used."
-      }
+      // The ID was reserved before client construction, so a duplicate
+      // request cannot allocate a second client or call for the same ID.
+      reservedRequestIds.remove(request.requestId)
       activeCalls[request.requestId] = call
       if (cancelledBeforeStart.remove(request.requestId)) call.cancel()
     }
 
-    try {
       call.execute().use { response ->
         return encodeResponse(response, request.maxBytes)
       }
     } finally {
       synchronized(lifecycleLock) {
         activeCalls.remove(request.requestId)
+        reservedRequestIds.remove(request.requestId)
         cancelledBeforeStart.remove(request.requestId)
         completedRequestIds.add(request.requestId)
         trimCompletedRequestIds()
       }
-      client.connectionPool.evictAll()
-      client.dispatcher.executorService.shutdown()
+      client?.connectionPool?.evictAll()
+      client?.dispatcher?.executorService?.shutdown()
     }
   }
 
