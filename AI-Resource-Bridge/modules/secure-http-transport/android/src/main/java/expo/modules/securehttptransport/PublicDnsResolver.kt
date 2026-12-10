@@ -112,6 +112,9 @@ internal class PublicDnsResolver(
     require(hostname.isNotEmpty() && hostname.length <= MAX_HOSTNAME_LENGTH) {
       "DNS hostname is invalid."
     }
+    require(!hostname.startsWith('.') && !hostname.endsWith('.') && !hostname.contains("..")) {
+      "DNS hostname is malformed."
+    }
     require(
       hostname != "localhost" &&
         !hostname.endsWith(".localhost") &&
