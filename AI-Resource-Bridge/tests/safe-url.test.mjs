@@ -12,6 +12,8 @@ test("classifies common non-public IPv4 ranges as unsafe", () => {
   assert.equal(isPublicIPv4("8.8.8.8"), true);
   assert.equal(isPublicIPv4("1.1.1.1"), true);
   assert.equal(isPublicIPv4("not-an-ip"), false);
+  assert.equal(isPublicIPv4("008.008.008.008"), false);
+  assert.equal(isPublicIPv4("8.08.8.8"), false);
 });
 
 test("validates HTTPS and checks all DNS answers", async () => {
