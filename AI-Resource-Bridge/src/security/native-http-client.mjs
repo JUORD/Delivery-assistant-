@@ -22,10 +22,25 @@ export function decodeBase64Bytes(value) {
 
 /** Adapt the Expo module to the NativeSingleHopClient contract. */
 export function createNativeHttpClient(nativeModule) {
-  if (!nativeModule || typeof nativeModule.executeOnce !== "function" || typeof nativeModule.cancel !== "function") {
+  if (!nativeModule ||
+      typeof nativeModule.resolvePublicAddresses !== "function" ||
+      typeof nativeModule.executeOnce !== "function" ||
+      typeof nativeModule.cancel !== "function") {
     throw new TypeError("The SecureHttpTransport native module is unavailable.");
   }
   return Object.freeze({
+    async resolveHost(hostname) {
+      if (typeof hostname !== "string" || hostname.length < 1 || hostname.length > 253) {
+        throw new TypeError("DNS hostname is invalid.");
+      }
+      const addresses = await nativeModule.resolvePublicAddresses(hostname);
+      if (!Array.isArray(addresses) || addresses.length < 1 || addresses.length > 16 ||
+          !addresses.every(address => typeof address === "string" &&
+            /^(?:0|[1-9]\\d{0,2})(?:\\.(?:0|[1-9]\\d{0,2})){3}$/.test(address))) {
+        throw new TypeError("Native DNS module returned an invalid address set.");
+      }
+      return Object.freeze([...new Set(addresses)]);
+    },
     async executeOnce(request) {
       if (!request || typeof request !== "object" ||
           !Array.isArray(request.pinnedAddresses) ||
