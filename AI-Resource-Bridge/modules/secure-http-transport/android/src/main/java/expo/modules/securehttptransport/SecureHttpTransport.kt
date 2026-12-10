@@ -58,10 +58,18 @@ internal class SecureHttpTransport(
   fun executeOnce(input: Map<String, Any?>): Map<String, Any> =
     executeRequest(input) { response, maxBytes -> encodeResponse(response, maxBytes) }
 
-  fun downloadToTempFile(input: Map<String, Any?>, tempDirectory: java.io.File): Map<String, Any?> =
-    executeRequest(input) { response, maxBytes ->
-      SecureDownloadFileWriter(tempDirectory).write(response, maxBytes)
+  fun downloadToTempFile(input: Map<String, Any?>, tempDirectory: java.io.File): Map<String, Any?> {
+    require(input["method"] == "GET") { "File downloads require GET." }
+    val expectedExtension = input["expectedExtension"] as? String
+      ?: throw IllegalArgumentException("Expected file extension is required.")
+    require(expectedExtension.length <= 8 &&
+      expectedExtension.matches(Regex("^\\\\.?[A-Za-z0-9]{2,5}$"))) {
+      "Expected file extension is invalid."
     }
+    return executeRequest(input) { response, maxBytes ->
+      SecureDownloadFileWriter(tempDirectory).write(response, maxBytes, expectedExtension)
+    }
+  }
 
   fun deleteTempFile(token: String, tempDirectory: java.io.File): Boolean =
     SecureDownloadFileWriter(tempDirectory).deleteTempFile(token)
