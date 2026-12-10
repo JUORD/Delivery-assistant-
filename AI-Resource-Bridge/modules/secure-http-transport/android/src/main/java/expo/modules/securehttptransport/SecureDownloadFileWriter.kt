@@ -30,7 +30,7 @@ internal class SecureDownloadFileWriter(private val tempDirectory: File) {
 
     // Redirects are returned to the JS coordinator for independent URL/DNS
     // validation. Error bodies are not persisted as downloadable resources.
-    if (!response.isSuccessful) return result
+    if (response.code != 200) return result
 
     val body = response.body ?: throw IOException("Successful response has no body.")
     val expectedLength = body.contentLength()
