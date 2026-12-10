@@ -48,7 +48,7 @@ class SecureDownloadFileWriterTest {
     val writer = SecureDownloadFileWriter(root)
     try {
       val bytes = "exact-limit".toByteArray()
-      server.enqueue(MockResponse().setChunkedBody(String(bytes), 3))
+      server.enqueue(MockResponse().setChunkedBody(String(bytes, Charsets.UTF_8), 3))
       server.start()
 
       val result = execute(server, writer, maxBytes = bytes.size)
