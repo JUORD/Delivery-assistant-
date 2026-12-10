@@ -18,7 +18,7 @@ function normalizeHeaders(headers = {}) {
   for (const [rawName, rawValue] of Object.entries(headers)) {
     const name = rawName.toLowerCase();
     if (name !== "accept" && name !== "accept-language") throw new TypeError("Only Accept and Accept-Language request headers are allowed.");
-    if (typeof rawValue !== "string" || rawValue.length > 256 || /[\\r\\n]/.test(rawValue)) throw new TypeError("Request header value is invalid.");
+    if (typeof rawValue !== "string" || rawValue.length > 256 || /[\r\n]/.test(rawValue)) throw new TypeError("Request header value is invalid.");
     output[name] = rawValue;
   }
   return Object.freeze(output);
