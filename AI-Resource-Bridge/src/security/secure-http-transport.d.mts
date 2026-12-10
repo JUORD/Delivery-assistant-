@@ -1,4 +1,5 @@
 export interface NativeSingleHopRequest {
+  readonly requestId: string;
   readonly url: string;
   readonly hostname: string;
   readonly pinnedAddresses: readonly string[];
@@ -7,7 +8,6 @@ export interface NativeSingleHopRequest {
   readonly timeoutMs: number;
   readonly maxBytes: number;
   readonly automaticRedirects: false;
-  readonly signal?: AbortSignal;
 }
 export interface NativeSingleHopResponse {
   readonly status: number;
@@ -15,7 +15,10 @@ export interface NativeSingleHopResponse {
   readonly body: Uint8Array;
 }
 export interface NativeSingleHopClient {
+  /** Execute exactly one hop. Reject when the native call is cancelled. */
   executeOnce(request: NativeSingleHopRequest): Promise<NativeSingleHopResponse>;
+  /** Cancel the active native call identified by requestId; safe to call repeatedly. */
+  cancel(requestId: string): void;
 }
 export interface SecureHttpRequestOptions {
   method?: "GET" | "HEAD";
