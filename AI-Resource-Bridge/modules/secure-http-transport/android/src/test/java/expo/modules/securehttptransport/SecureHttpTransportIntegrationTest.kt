@@ -135,7 +135,13 @@ class SecureHttpTransportIntegrationTest {
     }
 
     override fun close() {
-      server.shutdown()
+      try {
+        server.shutdown()
+      } catch (_: IOException) {
+        // A deliberately cancelled in-flight TLS exchange may close the peer
+        // socket while MockWebServer is shutting down. The test assertions
+        // already verify the client-side cancellation result.
+      }
     }
   }
 
