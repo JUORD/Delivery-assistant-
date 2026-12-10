@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "AI Resource Bridge",
+    "slug": "ai-resource-bridge",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "android": {
+      "package": "com.deliveryassistant.resourcebridge"
+    }
+  }
+}
