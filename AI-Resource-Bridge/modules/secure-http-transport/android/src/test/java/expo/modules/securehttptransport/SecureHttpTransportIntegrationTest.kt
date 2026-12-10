@@ -28,7 +28,8 @@ class SecureHttpTransportIntegrationTest {
 
       val response = harness.transport.executeOnce(harness.request())
       assertEquals(302, response["status"])
-      assertEquals("redirect", harness.bodyText(response))
+      val responseHeaders = response["headers"] as Map<*, *>
+      assertEquals("/next", responseHeaders["location"])
       assertEquals(1, harness.server.requestCount)
     }
   }
@@ -128,11 +129,6 @@ class SecureHttpTransportIntegrationTest {
       "maxBytes" to maxBytes,
       "automaticRedirects" to false
     )
-
-    fun bodyText(response: Map<String, Any>): String {
-      val encoded = response["bodyBase64"] as String
-      return String(java.util.Base64.getDecoder().decode(encoded), Charsets.UTF_8)
-    }
 
     override fun close() {
       server.shutdown()
