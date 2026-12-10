@@ -10,9 +10,10 @@ test("Expo package manifest has the required scripts and pinned core versions", 
   assert.equal(pkg.scripts.start, "expo start");
   assert.equal(pkg.scripts.typecheck, "tsc --noEmit");
   assert.equal(pkg.scripts.test, "node --test");
-  assert.equal(pkg.dependencies.expo, "59.0.0");
+  assert.equal(pkg.scripts["expo:check"], "expo install --check");
+  assert.equal(pkg.dependencies.expo, "58.1.2");
   assert.equal(pkg.dependencies.react, "19.3.0");
-  assert.equal(pkg.dependencies["react-native"], "0.89.0");
+  assert.equal(pkg.dependencies["react-native"], "0.88.2");
 });
 
 test("Expo config declares an Android application", async () => {
