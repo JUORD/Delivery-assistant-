@@ -40,3 +40,18 @@ The Android CI job runs Expo prebuild, compiles the Android app, and invokes Gra
 4. Verify cancellation closes an in-flight socket and response stream.
 5. Verify streamed byte limits reject unknown-length bodies.
 6. Exercise the module from an Android development build before connecting it to any production download workflow.
+
+
+## Deterministic HTTPS integration coverage
+
+The native transport has internal-only test seams for a local DNS mapping,
+a test HTTPS port, and a test trust store. The Expo module uses the default
+constructor, which retains the production IPv4 pinning policy, port 443, and
+OkHttp's platform TLS trust configuration.
+
+SecureHttpTransportIntegrationTest uses MockWebServer and a test certificate
+to verify that redirects are returned as single-hop responses, TLS hostname
+mismatches fail, unknown-length chunked bodies respect byte limits, and
+cancellation interrupts an in-flight call. These are JVM integration tests;
+they do not replace Android-device tests of the Expo bridge or real network
+behavior.

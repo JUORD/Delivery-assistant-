@@ -19,7 +19,17 @@ import java.util.concurrent.TimeUnit
  * retained. DNS is pinned to the validated IPv4 list and never falls back to
  * the operating system resolver.
  */
-internal class SecureHttpTransport {
+/**
+ * Internal seams support deterministic local tests. The Expo module uses the
+ * strict defaults and does not expose these overrides to JavaScript.
+ */
+internal class SecureHttpTransport(
+  private val dnsFactory: (String, List<String>) -> okhttp3.Dns = { hostname, addresses ->
+    PinnedDns(hostname, addresses)
+  },
+  private val allowedHttpsPort: Int = 443,
+  private val configureClientForTesting: (OkHttpClient.Builder) -> Unit = {}
+) {
   private val lifecycleLock = Any()
   private val activeCalls = mutableMapOf<String, okhttp3.Call>()
   private val cancelledBeforeStart = linkedSetOf<String>()
@@ -56,8 +66,8 @@ internal class SecureHttpTransport {
       }
     }
 
-    val client = OkHttpClient.Builder()
-      .dns(PinnedDns(request.hostname, request.pinnedAddresses))
+    val clientBuilder = OkHttpClient.Builder()
+      .dns(dnsFactory(request.hostname, request.pinnedAddresses))
       .followRedirects(false)
       .followSslRedirects(false)
       .retryOnConnectionFailure(false)
@@ -66,7 +76,8 @@ internal class SecureHttpTransport {
       .writeTimeout(request.timeoutMs.toLong(), TimeUnit.MILLISECONDS)
       .callTimeout(request.timeoutMs.toLong(), TimeUnit.MILLISECONDS)
       .connectionPool(ConnectionPool(0, 1, TimeUnit.NANOSECONDS))
-      .build()
+    configureClientForTesting(clientBuilder)
+    val client = clientBuilder.build()
 
     val builder = Request.Builder().url(request.url)
     if (request.method == "HEAD") builder.head() else builder.get()
@@ -158,7 +169,7 @@ internal class SecureHttpTransport {
       ?: throw IllegalArgumentException("URL is invalid.")
     require(url.isHttps) { "Only HTTPS requests are supported." }
     require(url.username.isEmpty() && url.password.isEmpty()) { "URL credentials are not allowed." }
-    require(url.port == 443) { "Only the standard HTTPS port is supported." }
+    require(url.port == allowedHttpsPort) { "Only the configured HTTPS port is supported." }
     require(url.encodedFragment == null) { "URL fragments are not allowed." }
 
     val hostname = input["hostname"] as? String
