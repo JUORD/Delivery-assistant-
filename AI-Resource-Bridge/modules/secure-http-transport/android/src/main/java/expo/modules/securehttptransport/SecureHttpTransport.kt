@@ -1,6 +1,5 @@
 package expo.modules.securehttptransport
 
-import android.util.Base64
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -145,7 +144,7 @@ internal class SecureHttpTransport(
     return mapOf(
       "status" to response.code,
       "headers" to headers,
-      "bodyBase64" to Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+      "bodyBase64" to okio.ByteString.of(*output.toByteArray()).base64()
     )
   }
 
