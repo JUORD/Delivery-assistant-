@@ -36,7 +36,7 @@ export function createNativeHttpClient(nativeModule) {
       const addresses = await nativeModule.resolvePublicAddresses(hostname);
       if (!Array.isArray(addresses) || addresses.length < 1 || addresses.length > 16 ||
           !addresses.every(address => typeof address === "string" &&
-            /^(?:0|[1-9]\\d{0,2})(?:\\.(?:0|[1-9]\\d{0,2})){3}$/.test(address))) {
+            /^(?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){3}$/.test(address))) {
         throw new TypeError("Native DNS module returned an invalid address set.");
       }
       return Object.freeze([...new Set(addresses)]);
