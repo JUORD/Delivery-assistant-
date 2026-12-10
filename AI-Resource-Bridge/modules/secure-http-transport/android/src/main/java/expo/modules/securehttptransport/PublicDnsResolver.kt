@@ -108,7 +108,7 @@ internal class PublicDnsResolver(
     require(value.isNotBlank() && value.length <= MAX_HOSTNAME_LENGTH) {
       "DNS hostname is invalid."
     }
-    val hostname = value.trimEnd('.').lowercase(Locale.ROOT)
+    val hostname = value.removeSuffix(".").lowercase(Locale.ROOT)
     require(hostname.isNotEmpty() && hostname.length <= MAX_HOSTNAME_LENGTH) {
       "DNS hostname is invalid."
     }
