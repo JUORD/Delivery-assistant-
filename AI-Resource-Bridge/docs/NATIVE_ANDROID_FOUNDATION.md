@@ -27,7 +27,7 @@ Only canonical dotted-decimal IPv4 is accepted for now. This intentionally match
 6. Track active OkHttp Calls by request ID. Cancellation must call `Call.cancel()`, close the response body, and be idempotent.
 7. Return normalized headers and a bridge-safe body representation, then adapt it to the JavaScript `Uint8Array` contract.
 8. Add Kotlin tests for redirect behavior, TLS hostname verification, cancellation, timeout, and streamed byte limits.
-9. Add an Android prebuild/Gradle build to CI. The existing Node CI does not compile Kotlin or prove Android behavior.
+9. Keep the Android prebuild/Gradle build and `testDebugUnitTest` task in CI. A green workflow will prove compilation and the unit tests that Gradle discovers; it still will not prove device-level socket behavior.
 
 ## References
 
