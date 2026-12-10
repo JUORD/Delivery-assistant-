@@ -62,7 +62,7 @@ internal object DownloadFileValidator {
         input.readFully(chunkType)
         val dataStart = offset + 8L
         val chunkEnd = dataStart + chunkLength
-        if (chunkLength < 4L || chunkLength % 4L != 0L || chunkEnd > file.length()) {
+        if ((chunkIndex == 0 && chunkLength < 4L) || chunkLength % 4L != 0L || chunkEnd > file.length()) {
           throw IOException("GLB chunk length is invalid.")
         }
 
