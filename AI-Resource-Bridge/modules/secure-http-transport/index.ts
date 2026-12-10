@@ -5,4 +5,5 @@ import type { ExpoSecureHttpModule } from "../../src/security/native-http-client
 /** Android-only native client. Call only after the module is linked in a dev/native build. */
 const SecureHttpTransport = requireNativeModule<ExpoSecureHttpModule>("SecureHttpTransport");
 
-export const nativeHttpClient = createNativeHttpClient(SecureHttpTransport);\nexport const nativeFileDownloadClient = createNativeFileDownloadClient(SecureHttpTransport);
+export const nativeHttpClient = createNativeHttpClient(SecureHttpTransport);
+export const nativeFileDownloadClient = createNativeFileDownloadClient(SecureHttpTransport);
