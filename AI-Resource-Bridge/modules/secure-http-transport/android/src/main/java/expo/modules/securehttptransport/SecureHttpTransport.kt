@@ -7,6 +7,7 @@ import okhttp3.Response
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.net.Proxy
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -75,6 +76,8 @@ internal class SecureHttpTransport(
     try {
     val clientBuilder = OkHttpClient.Builder()
       .dns(dnsFactory(request.hostname, request.pinnedAddresses))
+      // A system proxy could resolve the origin itself and bypass pinned DNS.
+      .proxy(Proxy.NO_PROXY)
       .followRedirects(false)
       .followSslRedirects(false)
       .retryOnConnectionFailure(false)
