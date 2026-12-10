@@ -75,7 +75,8 @@ export function createNativeFileDownloadClient(nativeModule) {
     async downloadToTempFile(request) {
       if (!request || typeof request !== "object" ||
           !Array.isArray(request.pinnedAddresses) ||
-          !request.headers || typeof request.headers !== "object" || Array.isArray(request.headers)) {
+          !request.headers || typeof request.headers !== "object" || Array.isArray(request.headers) ||
+          typeof request.expectedExtension !== "string" || !/^[.]?[A-Za-z0-9]{2,5}$/.test(request.expectedExtension)) {
         throw new TypeError("Native file-download request is invalid.");
       }
       const response = await nativeModule.downloadToTempFile({
@@ -95,7 +96,8 @@ export function createNativeFileDownloadClient(nativeModule) {
             !TEMP_FILE_TOKEN.test(response.tempFileToken) ||
             !Number.isSafeInteger(response.byteCount) || response.byteCount < 0 ||
             typeof response.sha256 !== "string" || !SHA256.test(response.sha256) ||
-            (response.contentType !== null && typeof response.contentType !== "string")) {
+            (response.contentType !== null && typeof response.contentType !== "string") ||
+            typeof response.validatedExtension !== "string" || !/^[a-z0-9]{2,5}$/.test(response.validatedExtension)) {
           throw new TypeError("Native file-download metadata is invalid.");
         }
       } else if (response.tempFileToken !== undefined) {
@@ -109,7 +111,8 @@ export function createNativeFileDownloadClient(nativeModule) {
           tempFileToken: response.tempFileToken,
           byteCount: response.byteCount,
           sha256: response.sha256,
-          contentType: response.contentType
+          contentType: response.contentType,
+          validatedExtension: response.validatedExtension
         })
       });
     },
