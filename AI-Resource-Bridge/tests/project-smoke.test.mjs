@@ -27,3 +27,10 @@ test("application entry screen exists and does not claim unfinished features", a
   assert.match(app, /export default function App/);
   assert.match(app, /لم يتم تفعيل البحث/);
 });
+
+test("runtime validation module is present and covers all four tools", async () => {
+  const source = await read("../src/validation/schemas.mjs");
+  for (const tool of ["search_resources", "inspect_resource", "download_resource", "get_local_resource"]) {
+    assert.ok(source.includes('"'+tool+'"'));
+  }
+});
