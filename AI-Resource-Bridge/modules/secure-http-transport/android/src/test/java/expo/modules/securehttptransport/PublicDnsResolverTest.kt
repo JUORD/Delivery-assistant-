@@ -42,7 +42,7 @@ class PublicDnsResolverTest {
   @Test
   fun rejectsIpv6AndMixedAddressFamilyAnswers() {
     val resolver = PublicDnsResolver(
-      lookup = { arrayOf(ipv4("8.8.8.8"), ipv6("2001:4860:4860::8888")) }
+      lookup = { arrayOf(ipv4("8.8.8.8"), ipv6("2001:db8::1")) }
     )
     try {
       assertThrows(IOException::class.java) {
@@ -133,12 +133,9 @@ class PublicDnsResolverTest {
     // rejects the address family before any routability decision.
     bytes[0] = 0x20
     bytes[1] = 0x01
-    bytes[2] = 0x48
-    bytes[3] = 0x60.toByte()
-    bytes[4] = 0x48
-    bytes[5] = 0x60.toByte()
-    bytes[14] = 0x88.toByte()
-    bytes[15] = 0x88.toByte()
+    bytes[2] = 0x0d
+    bytes[3] = 0xb8.toByte()
+    bytes[15] = 0x01
     return InetAddress.getByAddress(value, bytes)
   }
 }
