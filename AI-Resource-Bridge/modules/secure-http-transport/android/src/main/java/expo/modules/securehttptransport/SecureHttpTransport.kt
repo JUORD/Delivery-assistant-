@@ -63,7 +63,7 @@ internal class SecureHttpTransport(
     val expectedExtension = input["expectedExtension"] as? String
       ?: throw IllegalArgumentException("Expected file extension is required.")
     require(expectedExtension.length <= 8 &&
-      expectedExtension.matches(Regex("^\\\\.?[A-Za-z0-9]{2,5}$"))) {
+      expectedExtension.matches(Regex("^\\.?[A-Za-z0-9]{2,5}$"))) {
       "Expected file extension is invalid."
     }
     return executeRequest(input) { response, maxBytes ->
