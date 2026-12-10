@@ -6,7 +6,10 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "android": {
-      "package": "com.deliveryassistant.resourcebridge"
+      "package": "com.deliveryassistant.resourcebridge",
+      "permissions": [
+        "android.permission.INTERNET"
+      ]
     }
   }
 }
