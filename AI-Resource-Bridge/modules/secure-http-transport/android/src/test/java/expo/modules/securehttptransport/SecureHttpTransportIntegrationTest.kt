@@ -55,6 +55,33 @@ class SecureHttpTransportIntegrationTest {
   }
 
   @Test
+  fun rejectsConcurrentDuplicateRequestIdBeforeCreatingSecondCall() {
+    HttpsHarness().use { harness ->
+      val requestId = "secure-http-986"
+      harness.server.enqueue(
+        MockResponse().setBody("delayed response").setBodyDelay(5, TimeUnit.SECONDS)
+      )
+      val executor = Executors.newSingleThreadExecutor()
+      try {
+        val first = executor.submit<Map<String, Any>> {
+          harness.transport.executeOnce(harness.request(requestId = requestId))
+        }
+        assertNotNull(harness.server.takeRequest(3, TimeUnit.SECONDS))
+        assertThrows(IllegalArgumentException::class.java) {
+          harness.transport.executeOnce(harness.request(requestId = requestId))
+        }
+        harness.transport.cancel(requestId)
+        assertThrows(ExecutionException::class.java) {
+          first.get(3, TimeUnit.SECONDS)
+        }
+        assertEquals(1, harness.server.requestCount)
+      } finally {
+        executor.shutdownNow()
+      }
+    }
+  }
+
+  @Test
   fun cancellationStopsAnInFlightRequest() {
     HttpsHarness().use { harness ->
       val requestId = "secure-http-987"
