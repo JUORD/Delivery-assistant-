@@ -5,25 +5,33 @@
 
 ## Added
 
-- Expo SDK 59 app configuration for Android.
-- React Native 0.89 and React 19.3 application entry screen.
+- Expo SDK **58.1.2** stable app configuration for Android.
+- React Native **0.88.2** and React **19.3.0** application entry screen.
 - Strict TypeScript configuration.
-- npm scripts for starting Expo, Android native run, type-checking, and Node's built-in test runner.
-- Initial smoke tests for the manifest, Android config, and truthful app-shell status.
+- npm scripts for starting Expo, Android native run, type-checking, Node's built-in test runner, and Expo dependency validation.
+- Three initial smoke tests for the manifest, Android config, and truthful app-shell status.
 - Setup instructions and explicit statement that search, AI, inspection, and downloads are not implemented.
+
+## Compatibility correction
+
+The initial manifest used Expo SDK 59.0.0. At the time of this implementation, SDK 59 was available only as a canary/pre-release, so it was replaced with the stable SDK 58.1.2 line. Its documented target is React Native 0.88 with React 19.3.0. The app now pins React Native 0.88.2.
+
+## Verification status
+
+- GitHub files were written and fetched back for content verification.
+- The three Node.js smoke tests were executed locally with Node.js 22.16.0: **3 passed, 0 failed**.
+- Dependency installation and lockfile generation were attempted, but npm did not complete within the available network execution window. No `package-lock.json` was created or committed.
+- TypeScript checking, `expo install --check`, Expo Doctor, and Android build have **not** been executed because dependencies could not be installed.
+
+The successful smoke tests validate repository configuration and basic file presence only. They do not prove that the Expo application compiles or launches.
 
 ## Deliberate boundaries
 
 - No AI provider or API key handling yet.
 - No web requests, browsing, URL fetching, or downloading.
 - No runtime tool schemas or dispatcher yet.
-- No native Android build configuration committed; Expo prebuild/development build remains the next device-build step.
-- No package lockfile was generated because dependency installation was not run in this environment. Run `npm install` from this directory and commit the generated `package-lock.json` before treating installs as fully reproducible.
-
-## Verification status
-
-The GitHub files were written and fetched back for content verification. This is repository-content verification only. TypeScript checks, Node tests, dependency installation, Expo Doctor, and Android build have **not** been executed. Do not mark the app as build-tested until those commands pass in a Node 22.13+ environment.
+- No native Android build configuration committed; Expo prebuild/development build remains a later device-build step.
 
 ## Next gate
 
-Generate and commit the npm lockfile, run the documented checks, resolve all dependency/configuration errors, then move to runtime schemas for the four tools.
+Run `npm install` in a network-enabled environment from this directory and commit the generated `package-lock.json`. Then run `npm run typecheck`, `npm run expo:check`, `npm test`, and an Android development build. Resolve any failures before implementing runtime schemas for the four tools.
