@@ -5,7 +5,7 @@ export interface SafeUrlValidation {
 }
 export interface SafeUrlGuardOptions {
   /** Must return every A/AAAA address; unsupported address families fail closed. */
-  resolveHost(hostname: string): Promise<string[]>;
+  resolveHost(hostname: string): Promise<readonly string[]>;
   allowHttp?: boolean;
   maxRedirects?: number;
 }
