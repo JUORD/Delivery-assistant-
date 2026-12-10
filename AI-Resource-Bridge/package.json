@@ -7,12 +7,13 @@
     "start": "expo start",
     "android": "expo run:android",
     "typecheck": "tsc --noEmit",
-    "test": "node --test"
+    "test": "node --test",
+    "expo:check": "expo install --check"
   },
   "dependencies": {
-    "expo": "59.0.0",
+    "expo": "58.1.2",
     "react": "19.3.0",
-    "react-native": "0.89.0"
+    "react-native": "0.88.2"
   },
   "devDependencies": {
     "@types/react": "19.2.7",
