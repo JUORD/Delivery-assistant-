@@ -1,10 +1,11 @@
 /**
- * Policy orchestrator for a future native, DNS-pinned HTTP transport.
- * The native client MUST execute one hop, disable redirects, and pin the
- * connection to the supplied validated IP addresses. This is not a fetcher.
+ * Policy orchestrator for a native, DNS-pinned HTTP transport.
+ * Native code executes one hop, disables redirects, and pins the socket to
+ * the supplied validated IP addresses. This module is not a JS fetcher.
  */
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const MAX_BYTES = 50 * 1024 * 1024;
+let nextNativeRequestId = 0;
 
 function assertInteger(value, name, min, max) {
   if (!Number.isInteger(value) || value < min || value > max) {
@@ -17,7 +18,7 @@ function normalizeHeaders(headers = {}) {
   for (const [rawName, rawValue] of Object.entries(headers)) {
     const name = rawName.toLowerCase();
     if (name !== "accept" && name !== "accept-language") throw new TypeError("Only Accept and Accept-Language request headers are allowed.");
-    if (typeof rawValue !== "string" || rawValue.length > 256 || /[\r\n]/.test(rawValue)) throw new TypeError("Request header value is invalid.");
+    if (typeof rawValue !== "string" || rawValue.length > 256 || /[\\r\\n]/.test(rawValue)) throw new TypeError("Request header value is invalid.");
     output[name] = rawValue;
   }
   return Object.freeze(output);
@@ -35,11 +36,40 @@ function validateDestination(destination) {
   return Object.freeze({ url: parsed.toString(), hostname: destination.hostname.toLowerCase(),
     addresses: Object.freeze([...new Set(destination.addresses)]) });
 }
+function createAbortError() {
+  const error = new Error("Request was aborted.");
+  error.name = "AbortError";
+  return error;
+}
+async function executeNativeWithCancellation(nativeClient, request, signal) {
+  if (signal?.aborted) throw createAbortError();
+  if (!signal) return nativeClient.executeOnce(request);
+
+  let rejectAbort;
+  let settled = false;
+  const abortPromise = new Promise((_, reject) => { rejectAbort = reject; });
+  const onAbort = () => {
+    if (settled) return;
+    try { nativeClient.cancel(request.requestId); } catch { /* cancellation remains best-effort at the bridge boundary */ }
+    rejectAbort(createAbortError());
+  };
+  signal.addEventListener("abort", onAbort, { once: true });
+  if (signal.aborted) onAbort();
+
+  try {
+    return await Promise.race([nativeClient.executeOnce(request), abortPromise]);
+  } finally {
+    settled = true;
+    signal.removeEventListener("abort", onAbort);
+  }
+}
 
 /** Create a bounded request runner around an Android/native executeOnce client. */
 export function createSecureHttpTransport({ guard, nativeClient } = {}) {
   if (!guard || typeof guard.validate !== "function") throw new TypeError("A SafeUrlGuard instance is required.");
-  if (!nativeClient || typeof nativeClient.executeOnce !== "function") throw new TypeError("A native single-hop HTTP client is required.");
+  if (!nativeClient || typeof nativeClient.executeOnce !== "function" || typeof nativeClient.cancel !== "function") {
+    throw new TypeError("A native single-hop HTTP client with executeOnce and cancel is required.");
+  }
   return Object.freeze({
     async request(input, options = {}) {
       const method = options.method ?? "GET";
@@ -55,20 +85,16 @@ export function createSecureHttpTransport({ guard, nativeClient } = {}) {
       const visited = new Set();
       let currentUrl = input;
       for (let hop = 0; ; hop += 1) {
-        if (signal?.aborted) {
-          const error = new Error("Request was aborted.");
-          error.name = "AbortError";
-          throw error;
-        }
+        if (signal?.aborted) throw createAbortError();
         const destination = validateDestination(await guard.validate(currentUrl));
         if (visited.has(destination.url)) throw new TypeError("Redirect loop detected.");
         visited.add(destination.url);
-        // Native code must pin the socket, preserve TLS hostname verification,
-        // disable auto-redirects, and enforce timeout/bytes while streaming.
-        const response = await nativeClient.executeOnce(Object.freeze({
+        const requestId = "secure-http-" + (++nextNativeRequestId);
+        const response = await executeNativeWithCancellation(nativeClient, Object.freeze({
+          requestId,
           url: destination.url, hostname: destination.hostname, pinnedAddresses: destination.addresses,
-          method, headers, timeoutMs, maxBytes, automaticRedirects: false, signal
-        }));
+          method, headers, timeoutMs, maxBytes, automaticRedirects: false
+        }), signal);
         if (!response || !Number.isInteger(response.status) || response.status < 100 || response.status > 599) {
           throw new TypeError("Native HTTP client returned an invalid response status.");
         }
