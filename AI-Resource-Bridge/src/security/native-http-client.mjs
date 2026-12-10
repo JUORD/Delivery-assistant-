@@ -90,7 +90,7 @@ export function createNativeFileDownloadClient(nativeModule) {
         throw new TypeError("Native file-download module returned an invalid response.");
       }
 
-      if (response.status >= 200 && response.status < 300) {
+      if (response.status === 200) {
         if (typeof response.tempFileToken !== "string" ||
             !TEMP_FILE_TOKEN.test(response.tempFileToken) ||
             !Number.isSafeInteger(response.byteCount) || response.byteCount < 0 ||
