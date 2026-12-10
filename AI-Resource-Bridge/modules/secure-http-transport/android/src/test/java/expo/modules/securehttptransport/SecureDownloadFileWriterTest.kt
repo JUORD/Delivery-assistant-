@@ -118,7 +118,7 @@ class SecureDownloadFileWriterTest {
     val client = OkHttpClient.Builder().followRedirects(false).build()
     val request = Request.Builder().url(server.url("/resource")).get().build()
     client.newCall(request).execute().use { response ->
-      return writer.write(response, maxBytes)
+      return writer.write(response, maxBytes, "glb")
     }
   }
 
