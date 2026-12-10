@@ -96,11 +96,13 @@ class SecureHttpTransportIntegrationTest {
 
     val transport = SecureHttpTransport(
       dnsFactory = { expectedHost, _ ->
-        Dns { requestedHost ->
-          if (!requestedHost.equals(expectedHost, ignoreCase = true)) {
-            throw UnknownHostException("Unexpected test hostname.")
+        object : Dns {
+          override fun lookup(requestedHost: String): List<InetAddress> {
+            if (!requestedHost.equals(expectedHost, ignoreCase = true)) {
+              throw UnknownHostException("Unexpected test hostname.")
+            }
+            return listOf(InetAddress.getByName("127.0.0.1"))
           }
-          listOf(InetAddress.getByName("127.0.0.1"))
         }
       },
       allowedHttpsPort = server.port,
