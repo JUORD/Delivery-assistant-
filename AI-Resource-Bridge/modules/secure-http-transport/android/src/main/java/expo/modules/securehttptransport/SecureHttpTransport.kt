@@ -55,7 +55,21 @@ internal class SecureHttpTransport(
     }
   }
 
-  fun executeOnce(input: Map<String, Any?>): Map<String, Any> {
+  fun executeOnce(input: Map<String, Any?>): Map<String, Any> =
+    executeRequest(input) { response, maxBytes -> encodeResponse(response, maxBytes) }
+
+  fun downloadToTempFile(input: Map<String, Any?>, tempDirectory: java.io.File): Map<String, Any?> =
+    executeRequest(input) { response, maxBytes ->
+      SecureDownloadFileWriter(tempDirectory).write(response, maxBytes)
+    }
+
+  fun deleteTempFile(token: String, tempDirectory: java.io.File): Boolean =
+    SecureDownloadFileWriter(tempDirectory).deleteTempFile(token)
+
+  private fun <T> executeRequest(
+    input: Map<String, Any?>,
+    handleResponse: (Response, Int) -> T
+  ): T {
     val request = validateRequest(input)
     synchronized(lifecycleLock) {
       if (cancelledBeforeStart.remove(request.requestId)) {
@@ -73,35 +87,33 @@ internal class SecureHttpTransport(
 
     var client: OkHttpClient? = null
     try {
-    val clientBuilder = OkHttpClient.Builder()
-      .dns(dnsFactory(request.hostname, request.pinnedAddresses))
-      .followRedirects(false)
-      .followSslRedirects(false)
-      .retryOnConnectionFailure(false)
-      .connectTimeout(request.timeoutMs.toLong(), TimeUnit.MILLISECONDS)
-      .readTimeout(request.timeoutMs.toLong(), TimeUnit.MILLISECONDS)
-      .writeTimeout(request.timeoutMs.toLong(), TimeUnit.MILLISECONDS)
-      .callTimeout(request.timeoutMs.toLong(), TimeUnit.MILLISECONDS)
-      .connectionPool(ConnectionPool(0, 1, TimeUnit.NANOSECONDS))
-    configureClientForTesting(clientBuilder)
-    val builtClient = clientBuilder.build()
-    client = builtClient
+      val clientBuilder = OkHttpClient.Builder()
+        .dns(dnsFactory(request.hostname, request.pinnedAddresses))
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .retryOnConnectionFailure(false)
+        .connectTimeout(request.timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+        .readTimeout(request.timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+        .writeTimeout(request.timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+        .callTimeout(request.timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+        .connectionPool(ConnectionPool(0, 1, TimeUnit.NANOSECONDS))
+      configureClientForTesting(clientBuilder)
+      val builtClient = clientBuilder.build()
+      client = builtClient
 
-    val builder = Request.Builder().url(request.url)
-    if (request.method == "HEAD") builder.head() else builder.get()
-    request.headers.forEach { (name, value) -> builder.header(name, value) }
+      val builder = Request.Builder().url(request.url)
+      if (request.method == "HEAD") builder.head() else builder.get()
+      request.headers.forEach { (name, value) -> builder.header(name, value) }
 
-    val call = builtClient.newCall(builder.build())
-    synchronized(lifecycleLock) {
-      // The ID was reserved before client construction, so a duplicate
-      // request cannot allocate a second client or call for the same ID.
-      reservedRequestIds.remove(request.requestId)
-      activeCalls[request.requestId] = call
-      if (cancelledBeforeStart.remove(request.requestId)) call.cancel()
-    }
+      val call = builtClient.newCall(builder.build())
+      synchronized(lifecycleLock) {
+        reservedRequestIds.remove(request.requestId)
+        activeCalls[request.requestId] = call
+        if (cancelledBeforeStart.remove(request.requestId)) call.cancel()
+      }
 
       call.execute().use { response ->
-        return encodeResponse(response, request.maxBytes)
+        return handleResponse(response, request.maxBytes)
       }
     } finally {
       synchronized(lifecycleLock) {
