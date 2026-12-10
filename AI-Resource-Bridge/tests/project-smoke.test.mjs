@@ -1,0 +1,28 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
+
+test("Expo package manifest has the required scripts and pinned core versions", async () => {
+  const pkg = JSON.parse(await read("../package.json"));
+  assert.equal(pkg.private, true);
+  assert.equal(pkg.scripts.start, "expo start");
+  assert.equal(pkg.scripts.typecheck, "tsc --noEmit");
+  assert.equal(pkg.scripts.test, "node --test");
+  assert.equal(pkg.dependencies.expo, "59.0.0");
+  assert.equal(pkg.dependencies.react, "19.3.0");
+  assert.equal(pkg.dependencies["react-native"], "0.89.0");
+});
+
+test("Expo config declares an Android application", async () => {
+  const config = JSON.parse(await read("../app.json"));
+  assert.equal(config.expo.slug, "ai-resource-bridge");
+  assert.equal(config.expo.android.package, "com.deliveryassistant.resourcebridge");
+});
+
+test("application entry screen exists and does not claim unfinished features", async () => {
+  const app = await read("../App.tsx");
+  assert.match(app, /export default function App/);
+  assert.match(app, /لم يتم تفعيل البحث/);
+});
