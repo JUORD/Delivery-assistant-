@@ -3,30 +3,65 @@
 تطبيق Android محلي يربط نموذج ذكاء اصطناعي بالويب. النموذج يحدد المورد والمواصفات، بينما ينفذ الهاتف البحث والفحص والتنزيل محلياً ثم يعيد نتائج منظمة.
 
 ## الحالة الحالية
-هذا هو الهيكل الأولي فقط: وثائق، أنواع بيانات، وعقود بين الوحدات. لم ينفذ بعد اتصال OpenAI أو التصفح أو التنزيل.
 
-## التقنية المستهدفة
+تم إنشاء غلاف التطبيق الأولي باستخدام Expo وReact Native وTypeScript. لا تزال وظائف الذكاء الاصطناعي والبحث والفحص والتنزيل غير منفذة.
+
+## التقنية الأساسية
+
 - Android + React Native + TypeScript
-- Expo Development Build عند الحاجة
-- OpenAI API عبر طبقة AIProvider قابلة للاستبدال
-- API/HTTP أولاً، ثم WebView عند الضرورة
-- SQLite للبيانات الوصفية، وتخزين التطبيق للملفات
+- Expo SDK 59
+- React 19.3 وReact Native 0.89
+- اختبارات تأسيسية باستخدام Node.js Test Runner
+- لا توجد مفاتيح API أو أسرار ضمن المستودع
 
 ## الهيكل
+
 ```text
-docs/
-  PROJECT_PLAN.md
-  ARCHITECTURE.md
-src/
-  ai/contracts.ts
-  search/contracts.ts
-  security/policy.ts
-  types/resources.ts
+AI-Resource-Bridge/
+  App.tsx
+  app.json
+  package.json
+  tsconfig.json
+  tests/
+    project-smoke.test.mjs
+  docs/
+    PROJECT_PLAN.md
+    ARCHITECTURE.md
+    FOUNDATION_AUDIT.md
+  src/
+    ai/contracts.ts
+    search/contracts.ts
+    security/policy.ts
+    types/resources.ts
 ```
 
-## الترتيب التالي
-1. إنشاء تطبيق Expo وتشغيله.
-2. إعداد مزود الذكاء الاصطناعي وتخزين المفتاح بأمان.
-3. تنفيذ Tool Calling وTool Dispatcher.
-4. إضافة موصل موارد أولي.
-5. تنفيذ التحقق والتنزيل المحلي والاختبارات.
+## المتطلبات
+
+- Node.js 22.13 أو أحدث
+- npm
+- Android Studio وAndroid SDK لبناء Android محلياً
+
+## التشغيل
+
+من داخل مجلد `AI-Resource-Bridge`:
+
+```bash
+npm install
+npm run typecheck
+npm test
+npm start
+```
+
+لتشغيل نسخة Android native بعد إعداد بيئة Android:
+
+```bash
+npm run android
+```
+
+## الخطوة التالية
+
+إضافة مخططات تحقق وقت التشغيل (runtime schemas) لعقود الأدوات الأربع، ثم اختبارات رفض المدخلات غير الصالحة قبل تنفيذ أي عملية.
+
+## الأمان
+
+لا تضف مفاتيح API إلى ملفات المصدر أو Git. عند تنفيذ تكامل المزود، يجب استخدام تخزين أسرار محلي مناسب للمنصة، مع تنقيح السجلات وعدم إرسال بيانات الاعتماد إلى النموذج.
