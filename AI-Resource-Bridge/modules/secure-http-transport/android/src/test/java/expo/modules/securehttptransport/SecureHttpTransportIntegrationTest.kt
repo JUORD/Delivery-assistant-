@@ -58,7 +58,7 @@ class SecureHttpTransportIntegrationTest {
     HttpsHarness().use { harness ->
       val requestId = "secure-http-987"
       harness.server.enqueue(
-        MockResponse().setBody("delayed response").setBodyDelay(10, TimeUnit.SECONDS)
+        MockResponse().setBody("delayed response").setHeadersDelay(10, TimeUnit.SECONDS)
       )
       val executor = Executors.newSingleThreadExecutor()
       try {
