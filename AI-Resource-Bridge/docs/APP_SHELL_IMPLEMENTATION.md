@@ -1,7 +1,7 @@
 # App Shell Implementation Report
 
 **Date:** 2026-12-10  
-**Scope:** First implementation step from the foundation audit.
+**Scope:** Expo app shell and first runtime validation layer.
 
 ## Added
 
@@ -31,7 +31,7 @@ The successful smoke tests validate repository configuration and basic file pres
 
 - No AI provider or API key handling yet.
 - No web requests, browsing, URL fetching, or downloading.
-- No runtime tool schemas or dispatcher yet.
+- Runtime input validation now exists for all four tool names; the dispatcher is not implemented yet.
 - No native Android build configuration committed; Expo prebuild/development build remains a later device-build step.
 
 ## Next gate
