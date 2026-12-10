@@ -33,6 +33,18 @@ test("validates HTTPS and checks all DNS answers", async () => {
   assert.deepEqual(result.addresses, ["8.8.8.8", "1.1.1.1"]);
 });
 
+test("normalizes a trailing-dot hostname before pinning", async () => {
+  const guard = createSafeUrlGuard({
+    resolveHost: async host => {
+      assert.equal(host, "assets.example.com");
+      return ["8.8.8.8"];
+    }
+  });
+  const result = await guard.validate("https://assets.example.com./model.glb");
+  assert.equal(result.hostname, "assets.example.com");
+  assert.equal(result.url, "https://assets.example.com/model.glb");
+});
+
 test("rejects private DNS answers even when another answer is public", async () => {
   const guard = createSafeUrlGuard({
     resolveHost: async () => ["8.8.8.8", "127.0.0.1"]
