@@ -8,10 +8,14 @@ function issue(path, message) { return { path, message }; }
 function isRecord(value) { return value !== null && typeof value === "object" && !Array.isArray(value); }
 function isNonEmptyString(value, max = MAX_TEXT) { return typeof value === "string" && value.trim().length > 0 && value.length <= max; }
 function isSafeId(value) { return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(value); }
+function rejectUnknownKeys(input, allowed) {
+  return Object.keys(input).filter(key => !allowed.has(key)).map(key => issue(key, "Unexpected property."));
+}
 
 function validateResourceRequest(input) {
   const issues = [];
   if (!isRecord(input)) return [issue("$", "Expected an object.")];
+  issues.push(...rejectUnknownKeys(input, new Set(["resourceType", "description", "requirements", "preferredFormats", "preferredSources", "verificationLevel", "maxResults"])));
   if (!RESOURCE_TYPES.has(input.resourceType)) issues.push(issue("resourceType", "Unsupported resource type."));
   if (!isNonEmptyString(input.description)) issues.push(issue("description", "Expected non-empty text up to 2000 characters."));
   if (!Array.isArray(input.requirements) || input.requirements.length > 50) {
@@ -19,6 +23,7 @@ function validateResourceRequest(input) {
   } else {
     input.requirements.forEach((item, index) => {
       if (!isRecord(item)) { issues.push(issue(`requirements[${index}]`, "Expected an object.")); return; }
+      issues.push(...rejectUnknownKeys(item, new Set(["key", "value", "status"])).map(x => issue(`requirements[${index}].${x.path}`, x.message)));
       if (!isNonEmptyString(item.key, 100)) issues.push(issue(`requirements[${index}].key`, "Expected a non-empty key up to 100 characters."));
       if (!(typeof item.value === "string" && item.value.length <= 500) && !(typeof item.value === "number" && Number.isFinite(item.value)) && typeof item.value !== "boolean") {
         issues.push(issue(`requirements[${index}].value`, "Expected a finite number, boolean, or string up to 500 characters."));
@@ -40,12 +45,14 @@ function validateToolInput(toolName, input) {
   if (toolName === "search_resources") return validateResourceRequest(input);
   if (!isRecord(input)) return [issue("$", "Expected an object.")];
   if (toolName === "inspect_resource" || toolName === "download_resource") {
-    if (!isSafeId(input.candidateId)) return [issue("candidateId", "Expected a valid candidate ID.")];
-    if (toolName === "download_resource" && input.confirmed !== true) return [issue("confirmed", "Explicit user confirmation is required before downloading.")];
-    return [];
+    const issues = rejectUnknownKeys(input, new Set(["candidateId"]));
+    if (!isSafeId(input.candidateId)) issues.push(issue("candidateId", "Expected a valid candidate ID."));
+    return issues;
   }
   if (toolName === "get_local_resource") {
-    return isSafeId(input.localResourceId) ? [] : [issue("localResourceId", "Expected a valid local resource ID.")];
+    const issues = rejectUnknownKeys(input, new Set(["localResourceId"]));
+    if (!isSafeId(input.localResourceId)) issues.push(issue("localResourceId", "Expected a valid local resource ID."));
+    return issues;
   }
   return [issue("toolName", "Unknown tool name.")];
 }
