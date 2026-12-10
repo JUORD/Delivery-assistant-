@@ -1,0 +1,51 @@
+name: AI Resource Bridge CI
+
+on:
+  push:
+    paths:
+      - "AI-Resource-Bridge/**"
+      - ".github/workflows/ai-resource-bridge-ci.yml"
+  pull_request:
+    paths:
+      - "AI-Resource-Bridge/**"
+      - ".github/workflows/ai-resource-bridge-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-resource-bridge-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Install and validate app shell
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: AI-Resource-Bridge
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.13"
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript type check
+        run: npm run typecheck
+
+      - name: Smoke tests
+        run: npm test
+
+      - name: Expo dependency compatibility check
+        run: npm run expo:check
+
+      - name: Expo Doctor
+        run: npx expo-doctor
