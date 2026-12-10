@@ -1,9 +1,16 @@
 /**
  * Runs registered resource sources concurrently and merges bounded results.
- * Provider failures are isolated; this layer never fetches candidate URLs.
+ * Each source receives an AbortSignal; timed-out work is asked to stop.
+ * This layer never fetches candidate URLs.
  */
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function createAbortError() {
+  const error = new Error("Search aborted.");
+  error.name = "AbortError";
+  return error;
 }
 
 function normalizePageUrl(value) {
@@ -26,7 +33,8 @@ function safeErrorCode(error) {
 }
 
 export function createSearchCoordinator({ sources, timeoutMs = 12000, maxSources = 12 } = {}) {
-  if (!Array.isArray(sources) || sources.length === 0 || sources.length > maxSources) {
+  if (!Array.isArray(sources) || sources.length === 0 || !Number.isSafeInteger(maxSources) ||
+      maxSources < 1 || sources.length > maxSources) {
     throw new TypeError("At least one source and no more than maxSources are required.");
   }
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 60000) {
@@ -49,20 +57,29 @@ export function createSearchCoordinator({ sources, timeoutMs = 12000, maxSources
           request.maxResults < 1 || request.maxResults > 30) {
         throw new TypeError("Invalid coordinator search request.");
       }
-      if (signal?.aborted) throw new DOMException("Search aborted.", "AbortError");
+      if (signal?.aborted) throw createAbortError();
 
       const sourcesAttempted = registered.map(source => source.id);
       const outcomes = await Promise.all(registered.map(async source => {
+        const controller = new AbortController();
         let timer;
+        let externalAbort;
         try {
           const timeout = new Promise((_, reject) => {
-            timer = setTimeout(() => reject(Object.assign(new Error("Source timed out"), { code: "SOURCE_TIMEOUT" })), timeoutMs);
+            timer = setTimeout(() => {
+              controller.abort();
+              reject(Object.assign(new Error("Source timed out"), { code: "SOURCE_TIMEOUT" }));
+            }, timeoutMs);
           });
           const abort = signal ? new Promise((_, reject) => {
-            signal.addEventListener("abort", () => reject(new DOMException("Search aborted.", "AbortError")), { once: true });
+            externalAbort = () => {
+              controller.abort();
+              reject(createAbortError());
+            };
+            signal.addEventListener("abort", externalAbort, { once: true });
           }) : new Promise(() => {});
           const candidates = await Promise.race([
-            Promise.resolve().then(() => source.search(request)),
+            Promise.resolve().then(() => source.search(request, { signal: controller.signal })),
             timeout,
             abort
           ]);
@@ -70,9 +87,14 @@ export function createSearchCoordinator({ sources, timeoutMs = 12000, maxSources
           return { sourceId: source.id, candidates, error: null };
         } catch (error) {
           if (error?.name === "AbortError") throw error;
-          return { sourceId: source.id, candidates: [], error: error?.code === "SOURCE_TIMEOUT" ? "SOURCE_TIMEOUT" : safeErrorCode(error) };
+          return {
+            sourceId: source.id,
+            candidates: [],
+            error: error?.code === "SOURCE_TIMEOUT" ? "SOURCE_TIMEOUT" : safeErrorCode(error)
+          };
         } finally {
           if (timer) clearTimeout(timer);
+          if (externalAbort) signal.removeEventListener("abort", externalAbort);
         }
       }));
 
