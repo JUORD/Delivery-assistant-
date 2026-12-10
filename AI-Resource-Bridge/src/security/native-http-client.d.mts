@@ -6,27 +6,27 @@ export interface ExpoSecureHttpModule {
     readonly headers: Readonly<Record<string, string>>;
     readonly bodyBase64: string;
   }>;
-  downloadToTempFile(request: NativeSingleHopRequest): Promise<{
-    readonly status: number;
-    readonly headers: Readonly<Record<string, string>>;
-    readonly tempFileToken?: string;
-    readonly byteCount?: number;
-    readonly sha256?: string;
-    readonly contentType?: string | null;
-  }>;
+  downloadToTempFile(request: NativeFileDownloadRequest): Promise<NativeFileDownloadResponse>;
   deleteTempFile(token: string): boolean;
   cancel(requestId: string): void;
 }
 
+export type NativeFileDownloadRequest = NativeSingleHopRequest & {
+  readonly expectedExtension: string;
+};
+
+export interface NativeFileDownloadResponse {
+  readonly status: number;
+  readonly headers: Readonly<Record<string, string>>;
+  readonly tempFileToken?: string;
+  readonly byteCount?: number;
+  readonly sha256?: string;
+  readonly contentType?: string | null;
+  readonly validatedExtension?: string;
+}
+
 export interface NativeFileDownloadClient {
-  downloadToTempFile(request: NativeSingleHopRequest): Promise<{
-    readonly status: number;
-    readonly headers: Readonly<Record<string, string>>;
-    readonly tempFileToken?: string;
-    readonly byteCount?: number;
-    readonly sha256?: string;
-    readonly contentType?: string | null;
-  }>;
+  downloadToTempFile(request: NativeFileDownloadRequest): Promise<NativeFileDownloadResponse>;
   deleteTempFile(token: string): boolean;
   cancel(requestId: string): void;
 }

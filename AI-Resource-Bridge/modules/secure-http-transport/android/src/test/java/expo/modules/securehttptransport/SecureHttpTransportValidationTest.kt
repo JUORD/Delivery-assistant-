@@ -27,6 +27,32 @@ class SecureHttpTransportValidationTest {
   }
 
   @Test
+  fun fileDownloadRequiresGetAndAnAllowlistedExtension() {
+    val headRequest = validRequest().apply {
+      this["method"] = "HEAD"
+      this["expectedExtension"] = "glb"
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      transport.downloadToTempFile(headRequest, java.io.File("unused"))
+    }
+
+    val unsupported = validRequest().apply {
+      this["expectedExtension"] = "zip"
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      transport.downloadToTempFile(unsupported, java.io.File("unused"))
+    }
+  }
+
+  @Test
+  fun fileDownloadRequiresExplicitExpectedExtension() {
+    val request = validRequest()
+    assertThrows(IllegalArgumentException::class.java) {
+      transport.downloadToTempFile(request, java.io.File("unused"))
+    }
+  }
+
+  @Test
   fun rejectsInvalidRequestId() = rejects { it["requestId"] = "request-123" }
 
   @Test

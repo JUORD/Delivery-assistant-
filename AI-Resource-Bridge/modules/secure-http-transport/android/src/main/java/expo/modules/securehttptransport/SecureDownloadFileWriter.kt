@@ -11,11 +11,12 @@ import java.util.Locale
  * Streams a successful HTTP response into an app-private temporary directory.
  *
  * The returned token is only a filename, never an arbitrary filesystem path.
- * This class does not decide whether the bytes are an allowed file format;
- * signature/MIME policy and atomic promotion are separate validation stages.
+ * The format validator checks an explicit extension, declared media type,
+ * and a small signature/structure allowlist before a token is returned.
+ * Atomic promotion and full decoder validation remain separate stages.
  */
 internal class SecureDownloadFileWriter(private val tempDirectory: File) {
-  fun write(response: Response, maxBytes: Int): Map<String, Any?> {
+  fun write(response: Response, maxBytes: Int, expectedExtension: String): Map<String, Any?> {
     require(maxBytes in 1..MAX_DOWNLOAD_BYTES) { "Download size limit is invalid." }
 
     val headers = linkedMapOf<String, String>()
@@ -77,13 +78,15 @@ internal class SecureDownloadFileWriter(private val tempDirectory: File) {
         output.fd.sync()
       }
 
+      val validatedFormat = DownloadFileValidator.validate(tempFile, expectedExtension, body.contentType()?.toString())
       val sha256 = digest.digest().joinToString("") { byte ->
         "%02x".format(Locale.ROOT, byte.toInt() and 0xff)
       }
       result["tempFileToken"] = tempFile.name
       result["byteCount"] = totalBytes
       result["sha256"] = sha256
-      result["contentType"] = body.contentType()?.toString()
+      result["contentType"] = validatedFormat.mimeType
+      result["validatedExtension"] = validatedFormat.extension
       completed = true
       return result
     } finally {
