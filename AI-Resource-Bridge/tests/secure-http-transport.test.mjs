@@ -34,7 +34,7 @@ test("single-hop request carries pinned addresses and bounded defaults", async (
   assert.deepEqual(h.calls[0].pinnedAddresses, ["8.8.8.8"]);
   assert.equal(h.calls[0].automaticRedirects, false);
   assert.equal(h.calls[0].maxBytes, 5 * 1024 * 1024);
-  assert.match(h.calls[0].requestId, /^secure-http-\\d+$/);
+  assert.match(h.calls[0].requestId, /^secure-http-\d+$/);
 });
 
 test("redirect target is revalidated before the next native hop", async () => {
