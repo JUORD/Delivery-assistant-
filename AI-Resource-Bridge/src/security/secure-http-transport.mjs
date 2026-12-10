@@ -57,6 +57,7 @@ async function executeNativeWithCancellation(nativeClient, request, signal) {
   if (signal.aborted) onAbort();
 
   try {
+    if (signal.aborted) return await abortPromise;
     return await Promise.race([nativeClient.executeOnce(request), abortPromise]);
   } finally {
     settled = true;
