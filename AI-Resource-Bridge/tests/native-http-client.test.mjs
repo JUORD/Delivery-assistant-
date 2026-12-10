@@ -13,9 +13,32 @@ test("rejects malformed Base64 payloads", () => {
   }
 });
 
+test("adapts native DNS results and rejects malformed address sets", async () => {
+  const module = {
+    async resolvePublicAddresses(hostname) {
+      assert.equal(hostname, "assets.example.com");
+      return ["8.8.8.8", "1.1.1.1", "8.8.8.8"];
+    },
+    async executeOnce() {
+      return { status: 200, headers: {}, bodyBase64: "" };
+    },
+    cancel() {}
+  };
+  const client = createNativeHttpClient(module);
+  assert.deepEqual(await client.resolveHost("assets.example.com"), ["8.8.8.8", "1.1.1.1"]);
+
+  const malformed = createNativeHttpClient({
+    async resolvePublicAddresses() { return ["8.8.8.8", "127.0.0.1:80"]; },
+    async executeOnce() { return { status: 200, headers: {}, bodyBase64: "" }; },
+    cancel() {}
+  });
+  await assert.rejects(malformed.resolveHost("assets.example.com"), /address set/);
+});
+
 test("adapts native executeOnce output to Uint8Array and forwards cancellation", async () => {
   const calls = [];
   const module = {
+    async resolvePublicAddresses() { return ["8.8.8.8"]; },
     async executeOnce(request) {
       calls.push(request);
       return { status: 200, headers: { "content-type": "application/octet-stream" }, bodyBase64: "AQID" };
@@ -43,6 +66,7 @@ test("adapts native executeOnce output to Uint8Array and forwards cancellation",
 test("rejects missing native module methods and malformed response shape", async () => {
   assert.throws(() => createNativeHttpClient({}), /unavailable/);
   const client = createNativeHttpClient({
+    async resolvePublicAddresses() { return ["8.8.8.8"]; },
     async executeOnce() { return { status: 200, headers: {}, bodyBase64: "!" }; },
     cancel() {}
   });
