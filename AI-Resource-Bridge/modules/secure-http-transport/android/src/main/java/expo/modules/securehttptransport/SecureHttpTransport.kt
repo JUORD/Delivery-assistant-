@@ -137,7 +137,7 @@ internal class SecureHttpTransport {
     require(url.isHttps) { "Only HTTPS requests are supported." }
     require(url.username.isEmpty() && url.password.isEmpty()) { "URL credentials are not allowed." }
     require(url.port == 443) { "Only the standard HTTPS port is supported." }
-    require(url.encodedFragment.isEmpty()) { "URL fragments are not allowed." }
+    require(url.encodedFragment == null) { "URL fragments are not allowed." }
 
     val hostname = input["hostname"] as? String
       ?: throw IllegalArgumentException("Validated hostname is required.")
