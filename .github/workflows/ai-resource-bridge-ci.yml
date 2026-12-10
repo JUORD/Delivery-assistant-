@@ -22,6 +22,7 @@ jobs:
   validate:
     name: Validate JavaScript and Android native module
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: AI-Resource-Bridge
