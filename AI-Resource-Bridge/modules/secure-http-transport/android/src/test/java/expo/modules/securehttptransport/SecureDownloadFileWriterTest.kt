@@ -21,8 +21,8 @@ class SecureDownloadFileWriterTest {
     val root = Files.createTempDirectory("secure-download-test").toFile()
     val writer = SecureDownloadFileWriter(root)
     try {
-      val bytes = "streamed-resource-payload".toByteArray()
-      server.enqueue(MockResponse().setBody(okio.Buffer().write(bytes)))
+      val bytes = validGlb()
+      server.enqueue(MockResponse().addHeader("Content-Type", "model/gltf-binary").setBody(okio.Buffer().write(bytes)))
       server.start()
 
       val result = execute(server, writer, maxBytes = bytes.size)
@@ -47,8 +47,8 @@ class SecureDownloadFileWriterTest {
     val root = Files.createTempDirectory("secure-download-test").toFile()
     val writer = SecureDownloadFileWriter(root)
     try {
-      val bytes = "exact-limit".toByteArray()
-      server.enqueue(MockResponse().setChunkedBody(String(bytes, Charsets.UTF_8), 3))
+      val bytes = validGlb()
+      server.enqueue(MockResponse().addHeader("Content-Type", "model/gltf-binary").setChunkedBody(String(bytes, Charsets.ISO_8859_1), 3))
       server.start()
 
       val result = execute(server, writer, maxBytes = bytes.size)
@@ -99,6 +99,25 @@ class SecureDownloadFileWriterTest {
   }
 
   @Test
+  fun rejectsInvalidSignatureAndDeletesCompletedPartialFile() {
+    val server = MockWebServer()
+    val root = Files.createTempDirectory("secure-download-test").toFile()
+    val writer = SecureDownloadFileWriter(root)
+    try {
+      server.enqueue(MockResponse().addHeader("Content-Type", "model/gltf-binary").setBody("not a GLB"))
+      server.start()
+
+      org.junit.Assert.assertThrows(IOException::class.java) {
+        execute(server, writer, maxBytes = 1024)
+      }
+      assertEquals(0, root.listFiles()?.size ?: 0)
+    } finally {
+      server.shutdown()
+      root.deleteRecursively()
+    }
+  }
+
+  @Test
   fun rejectsPathTraversalTokens() {
     val root = Files.createTempDirectory("secure-download-test").toFile()
     val writer = SecureDownloadFileWriter(root)
@@ -109,6 +128,14 @@ class SecureDownloadFileWriterTest {
       root.deleteRecursively()
     }
   }
+
+  private fun validGlb(): ByteArray = byteArrayOf(
+    0x67, 0x6c, 0x54, 0x46,
+    0x02, 0x00, 0x00, 0x00,
+    0x14, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x4a, 0x53, 0x4f, 0x4e
+  )
 
   private fun execute(
     server: MockWebServer,
