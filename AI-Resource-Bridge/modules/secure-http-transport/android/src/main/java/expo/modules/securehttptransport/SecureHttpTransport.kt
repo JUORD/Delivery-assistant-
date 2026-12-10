@@ -84,13 +84,14 @@ internal class SecureHttpTransport(
       .callTimeout(request.timeoutMs.toLong(), TimeUnit.MILLISECONDS)
       .connectionPool(ConnectionPool(0, 1, TimeUnit.NANOSECONDS))
     configureClientForTesting(clientBuilder)
-    client = clientBuilder.build()
+    val builtClient = clientBuilder.build()
+    client = builtClient
 
     val builder = Request.Builder().url(request.url)
     if (request.method == "HEAD") builder.head() else builder.get()
     request.headers.forEach { (name, value) -> builder.header(name, value) }
 
-    val call = client.newCall(builder.build())
+    val call = builtClient.newCall(builder.build())
     synchronized(lifecycleLock) {
       // The ID was reserved before client construction, so a duplicate
       // request cannot allocate a second client or call for the same ID.
