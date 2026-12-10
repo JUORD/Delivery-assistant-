@@ -79,7 +79,7 @@ class SecureHttpTransportValidationTest {
 
   @Test
   fun rejectsHeaderLineBreaks() = rejects {
-    it["headers"] = mapOf("Accept" to "application/json\\r\\nAuthorization: secret")
+    it["headers"] = mapOf("Accept" to "application/json\r\nAuthorization: secret")
   }
 
   @Test
@@ -90,5 +90,15 @@ class SecureHttpTransportValidationTest {
   @Test
   fun rejectsResponseLimitOutsidePolicy() = rejects {
     it["maxBytes"] = 0
+  }
+
+  @Test
+  fun rejectsFractionalTimeout() = rejects {
+    it["timeoutMs"] = 1500.5
+  }
+
+  @Test
+  fun rejectsFractionalResponseLimit() = rejects {
+    it["maxBytes"] = 1024.5
   }
 }
