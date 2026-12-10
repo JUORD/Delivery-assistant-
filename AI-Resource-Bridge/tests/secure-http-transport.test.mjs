@@ -111,7 +111,7 @@ test("accepts normal Accept values and rejects CRLF header injection", async () 
   assert.equal(result.status, 200);
   assert.equal(h.calls[0].headers.accept, "application/json");
   await assert.rejects(
-    h.transport.request(url, { headers: { accept: "application/json\\r\\nAuthorization: secret" } }),
+    h.transport.request(url, { headers: { accept: "application/json\r\nAuthorization: secret" } }),
     /header value/
   );
 });
