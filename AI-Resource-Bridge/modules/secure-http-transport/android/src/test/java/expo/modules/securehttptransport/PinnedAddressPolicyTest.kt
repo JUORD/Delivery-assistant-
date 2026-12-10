@@ -11,6 +11,13 @@ class PinnedAddressPolicyTest {
   }
 
   @Test
+  fun acceptsIanaGloballyReachableSpecialPurposeExamplesOutsideDeniedBlocks() {
+    listOf("192.31.196.1", "192.52.193.1", "192.175.48.1").forEach { address ->
+      assertEquals(address, PinnedAddressPolicy.parsePublicIpv4(address).hostAddress)
+    }
+  }
+
+  @Test
   fun rejectsPrivateLoopbackLinkLocalAndDocumentationRanges() {
     listOf(
       "0.1.2.3",
