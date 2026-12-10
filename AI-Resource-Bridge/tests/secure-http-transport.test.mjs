@@ -103,3 +103,15 @@ test("an already-aborted signal never starts a native request", async () => {
   await assert.rejects(h.transport.request(url, { signal: controller.signal }), error => error.name === "AbortError");
   assert.equal(h.calls.length, 0);
 });
+
+test("accepts normal Accept values and rejects CRLF header injection", async () => {
+  const url = "https://headers.example/file";
+  const h = makeHarness({ [url]: { status: 200, headers: {}, body: bytes } });
+  const result = await h.transport.request(url, { headers: { accept: "application/json" } });
+  assert.equal(result.status, 200);
+  assert.equal(h.calls[0].headers.accept, "application/json");
+  await assert.rejects(
+    h.transport.request(url, { headers: { accept: "application/json\\r\\nAuthorization: secret" } }),
+    /header value/
+  );
+});
