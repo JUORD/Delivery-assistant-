@@ -3,14 +3,18 @@ package expo.modules.securehttptransport
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
-/**
- * Local Expo module entry point.
- *
- * Network methods are intentionally not exposed until the native transport
- * implementation and its Android tests are complete.
- */
 class SecureHttpTransportModule : Module() {
+  private val transport = SecureHttpTransport()
+
   override fun definition() = ModuleDefinition {
     Name("SecureHttpTransport")
+
+    AsyncFunction("executeOnce") { request: Map<String, Any?> ->
+      transport.executeOnce(request)
+    }
+
+    Function("cancel") { requestId: String ->
+      transport.cancel(requestId)
+    }
   }
 }
