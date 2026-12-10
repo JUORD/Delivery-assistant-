@@ -56,7 +56,7 @@ export function createNativeHttpClient(nativeModule) {
 }
 
 
-const TEMP_FILE_TOKEN = /^resource-[A-Za-z0-9_-]{3,80}\\.part$/;
+const TEMP_FILE_TOKEN = /^resource-[A-Za-z0-9_-]{3,80}\.part$/;
 const SHA256 = /^[a-f0-9]{64}$/;
 
 /**
