@@ -74,6 +74,8 @@ function parsePublicUrl(input, { allowHttp }) {
   const hostname = normalizeHost(url.hostname);
   if (hostname.includes(":")) throw new TypeError("IPv6 destinations are not supported by this guard yet.");
   if (isBlockedHostname(hostname)) throw new TypeError("Local and internal hostnames are forbidden.");
+  // Keep the URL host identical to the normalized host used for DNS pinning.
+  url.hostname = hostname;
   url.hash = "";
   return { url, hostname };
 }
