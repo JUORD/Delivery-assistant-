@@ -9,7 +9,6 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.Locale
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
@@ -21,25 +20,40 @@ import java.util.concurrent.TimeUnit
  * the operating system resolver.
  */
 internal class SecureHttpTransport {
-  private val activeCalls = ConcurrentHashMap<String, okhttp3.Call>()
-  private val cancelledBeforeStart = ConcurrentHashMap.newKeySet<String>()
+  private val lifecycleLock = Any()
+  private val activeCalls = mutableMapOf<String, okhttp3.Call>()
+  private val cancelledBeforeStart = linkedSetOf<String>()
+  private val completedRequestIds = linkedSetOf<String>()
 
   fun cancel(requestId: String) {
     if (!REQUEST_ID.matches(requestId)) return
-    val call = activeCalls[requestId]
-    if (call != null) {
-      call.cancel()
-    } else {
-      // Covers the narrow bridge scheduling race where cancel arrives before
-      // AsyncFunction has registered its OkHttp Call.
-      cancelledBeforeStart.add(requestId)
+    synchronized(lifecycleLock) {
+      val call = activeCalls[requestId]
+      if (call != null) {
+        call.cancel()
+      } else if (!completedRequestIds.contains(requestId)) {
+        // Covers bridge scheduling races, while keeping unknown cancellation
+        // IDs bounded and ignoring cancellation after a request has completed.
+        cancelledBeforeStart.add(requestId)
+        while (cancelledBeforeStart.size > MAX_PENDING_CANCELLATIONS) {
+          cancelledBeforeStart.remove(cancelledBeforeStart.first())
+        }
+      }
     }
   }
 
   fun executeOnce(input: Map<String, Any?>): Map<String, Any> {
     val request = validateRequest(input)
-    if (cancelledBeforeStart.remove(request.requestId)) {
-      throw IOException("Request was cancelled.")
+    synchronized(lifecycleLock) {
+      if (cancelledBeforeStart.remove(request.requestId)) {
+        completedRequestIds.add(request.requestId)
+        trimCompletedRequestIds()
+        throw IOException("Request was cancelled.")
+      }
+      require(!activeCalls.containsKey(request.requestId) &&
+        !completedRequestIds.contains(request.requestId)) {
+        "Native request ID has already been used."
+      }
     }
 
     val client = OkHttpClient.Builder()
@@ -59,18 +73,26 @@ internal class SecureHttpTransport {
     request.headers.forEach { (name, value) -> builder.header(name, value) }
 
     val call = client.newCall(builder.build())
-    check(activeCalls.putIfAbsent(request.requestId, call) == null) {
-      "Duplicate native request ID."
+    synchronized(lifecycleLock) {
+      require(!activeCalls.containsKey(request.requestId) &&
+        !completedRequestIds.contains(request.requestId)) {
+        "Native request ID has already been used."
+      }
+      activeCalls[request.requestId] = call
+      if (cancelledBeforeStart.remove(request.requestId)) call.cancel()
     }
-    if (cancelledBeforeStart.remove(request.requestId)) call.cancel()
 
     try {
       call.execute().use { response ->
         return encodeResponse(response, request.maxBytes)
       }
     } finally {
-      activeCalls.remove(request.requestId, call)
-      cancelledBeforeStart.remove(request.requestId)
+      synchronized(lifecycleLock) {
+        activeCalls.remove(request.requestId)
+        cancelledBeforeStart.remove(request.requestId)
+        completedRequestIds.add(request.requestId)
+        trimCompletedRequestIds()
+      }
       client.connectionPool.evictAll()
       client.dispatcher.executorService.shutdown()
     }
@@ -203,7 +225,15 @@ internal class SecureHttpTransport {
     )
   }
 
+  private fun trimCompletedRequestIds() {
+    while (completedRequestIds.size > MAX_COMPLETED_REQUEST_IDS) {
+      completedRequestIds.remove(completedRequestIds.first())
+    }
+  }
+
   private companion object {
     val REQUEST_ID = Regex("^secure-http-[0-9]{1,12}$")
+    const val MAX_PENDING_CANCELLATIONS = 128
+    const val MAX_COMPLETED_REQUEST_IDS = 512
   }
 }
