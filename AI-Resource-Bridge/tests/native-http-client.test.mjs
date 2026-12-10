@@ -122,6 +122,28 @@ test("does not accept a path or malformed metadata as a temp-file token", async 
   assert.throws(() => client.deleteTempFile("../private.db"), /token/);
 });
 
+test("rejects unsupported expected extensions before calling native code", async () => {
+  let called = false;
+  const client = createNativeFileDownloadClient({
+    async downloadToTempFile() { called = true; return {}; },
+    deleteTempFile() { return true; },
+    cancel() {}
+  });
+  await assert.rejects(client.downloadToTempFile({
+    requestId: "secure-http-12",
+    url: "https://assets.example/archive.zip",
+    hostname: "assets.example",
+    pinnedAddresses: ["8.8.8.8"],
+    method: "GET",
+    headers: {},
+    timeoutMs: 15000,
+    maxBytes: 1024,
+    automaticRedirects: false,
+    expectedExtension: "zip"
+  }), /not supported/);
+  assert.equal(called, false);
+});
+
 test("passes redirect responses through without creating a temp-file handle", async () => {
   const client = createNativeFileDownloadClient({
     async downloadToTempFile() {
