@@ -66,6 +66,10 @@ internal class SecureHttpTransport(
       expectedExtension.matches(Regex("^\\.?[A-Za-z0-9]{2,5}$"))) {
       "Expected file extension is invalid."
     }
+    require(expectedExtension.trim().lowercase(Locale.ROOT).removePrefix(".") in
+      setOf("glb", "png", "jpg", "jpeg")) {
+      "Requested file extension is not supported."
+    }
     return executeRequest(input) { response, maxBytes ->
       SecureDownloadFileWriter(tempDirectory).write(response, maxBytes, expectedExtension)
     }
