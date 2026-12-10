@@ -1,6 +1,5 @@
 package expo.modules.securehttptransport
 
-import android.util.Base64
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -18,10 +17,24 @@ import java.util.concurrent.TimeUnit
  * The default OkHttp TLS socket factory and hostname verifier are deliberately
  * retained. DNS is pinned to the validated IPv4 list and never falls back to
  * the operating system resolver.
+ *
+ * Internal constructor seams support deterministic local tests. The Expo
+ * module uses strict defaults and does not expose these overrides to JavaScript.
  */
-internal class SecureHttpTransport {
+internal class SecureHttpTransport(
+  private val dnsFactory: (String, List<String>) -> okhttp3.Dns = { hostname, addresses ->
+    PinnedDns(hostname, addresses)
+  },
+  private val allowedHttpsPort: Int = 443,
+  private val configureClientForTesting: (OkHttpClient.Builder) -> Unit = {}
+) {
+  init {
+    require(allowedHttpsPort in 1..65535) { "Configured HTTPS port is invalid." }
+  }
+
   private val lifecycleLock = Any()
   private val activeCalls = mutableMapOf<String, okhttp3.Call>()
+  private val reservedRequestIds = linkedSetOf<String>()
   private val cancelledBeforeStart = linkedSetOf<String>()
   private val completedRequestIds = linkedSetOf<String>()
 
@@ -51,13 +64,17 @@ internal class SecureHttpTransport {
         throw IOException("Request was cancelled.")
       }
       require(!activeCalls.containsKey(request.requestId) &&
+        !reservedRequestIds.contains(request.requestId) &&
         !completedRequestIds.contains(request.requestId)) {
         "Native request ID has already been used."
       }
+      reservedRequestIds.add(request.requestId)
     }
 
-    val client = OkHttpClient.Builder()
-      .dns(PinnedDns(request.hostname, request.pinnedAddresses))
+    var client: OkHttpClient? = null
+    try {
+    val clientBuilder = OkHttpClient.Builder()
+      .dns(dnsFactory(request.hostname, request.pinnedAddresses))
       .followRedirects(false)
       .followSslRedirects(false)
       .retryOnConnectionFailure(false)
@@ -66,35 +83,36 @@ internal class SecureHttpTransport {
       .writeTimeout(request.timeoutMs.toLong(), TimeUnit.MILLISECONDS)
       .callTimeout(request.timeoutMs.toLong(), TimeUnit.MILLISECONDS)
       .connectionPool(ConnectionPool(0, 1, TimeUnit.NANOSECONDS))
-      .build()
+    configureClientForTesting(clientBuilder)
+    val builtClient = clientBuilder.build()
+    client = builtClient
 
     val builder = Request.Builder().url(request.url)
     if (request.method == "HEAD") builder.head() else builder.get()
     request.headers.forEach { (name, value) -> builder.header(name, value) }
 
-    val call = client.newCall(builder.build())
+    val call = builtClient.newCall(builder.build())
     synchronized(lifecycleLock) {
-      require(!activeCalls.containsKey(request.requestId) &&
-        !completedRequestIds.contains(request.requestId)) {
-        "Native request ID has already been used."
-      }
+      // The ID was reserved before client construction, so a duplicate
+      // request cannot allocate a second client or call for the same ID.
+      reservedRequestIds.remove(request.requestId)
       activeCalls[request.requestId] = call
       if (cancelledBeforeStart.remove(request.requestId)) call.cancel()
     }
 
-    try {
       call.execute().use { response ->
         return encodeResponse(response, request.maxBytes)
       }
     } finally {
       synchronized(lifecycleLock) {
         activeCalls.remove(request.requestId)
+        reservedRequestIds.remove(request.requestId)
         cancelledBeforeStart.remove(request.requestId)
         completedRequestIds.add(request.requestId)
         trimCompletedRequestIds()
       }
-      client.connectionPool.evictAll()
-      client.dispatcher.executorService.shutdown()
+      client?.connectionPool?.evictAll()
+      client?.dispatcher?.executorService?.shutdown()
     }
   }
 
@@ -131,7 +149,7 @@ internal class SecureHttpTransport {
     return mapOf(
       "status" to response.code,
       "headers" to headers,
-      "bodyBase64" to Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+      "bodyBase64" to okio.ByteString.of(*output.toByteArray()).base64()
     )
   }
 
@@ -158,7 +176,7 @@ internal class SecureHttpTransport {
       ?: throw IllegalArgumentException("URL is invalid.")
     require(url.isHttps) { "Only HTTPS requests are supported." }
     require(url.username.isEmpty() && url.password.isEmpty()) { "URL credentials are not allowed." }
-    require(url.port == 443) { "Only the standard HTTPS port is supported." }
+    require(url.port == allowedHttpsPort) { "Only the configured HTTPS port is supported." }
     require(url.encodedFragment == null) { "URL fragments are not allowed." }
 
     val hostname = input["hostname"] as? String
