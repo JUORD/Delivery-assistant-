@@ -11,6 +11,11 @@ test("classifies common non-public IPv4 ranges as unsafe", () => {
   ]) assert.equal(isPublicIPv4(address), false, address);
   assert.equal(isPublicIPv4("8.8.8.8"), true);
   assert.equal(isPublicIPv4("1.1.1.1"), true);
+  // IANA marks these special-purpose prefixes Globally Reachable=true.
+  // They are outside the intentionally blocked 192.0.0.0/24 aggregate.
+  for (const address of ["192.31.196.1", "192.52.193.1", "192.175.48.1"]) {
+    assert.equal(isPublicIPv4(address), true, address);
+  }
   assert.equal(isPublicIPv4("not-an-ip"), false);
   assert.equal(isPublicIPv4("008.008.008.008"), false);
   assert.equal(isPublicIPv4("8.08.8.8"), false);
