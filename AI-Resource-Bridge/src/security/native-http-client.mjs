@@ -58,6 +58,7 @@ export function createNativeHttpClient(nativeModule) {
 
 const TEMP_FILE_TOKEN = /^resource-[A-Za-z0-9_-]{3,80}\.part$/;
 const SHA256 = /^[a-f0-9]{64}$/;
+const SUPPORTED_DOWNLOAD_EXTENSIONS = new Set(["glb", "png", "jpg", "jpeg"]);
 
 /**
  * Adapt native streaming downloads without exposing arbitrary filesystem paths.
@@ -79,8 +80,13 @@ export function createNativeFileDownloadClient(nativeModule) {
           typeof request.expectedExtension !== "string" || !/^[.]?[A-Za-z0-9]{2,5}$/.test(request.expectedExtension)) {
         throw new TypeError("Native file-download request is invalid.");
       }
+      const expectedExtension = request.expectedExtension.trim().toLowerCase().replace(/^\\./, "");
+      if (!SUPPORTED_DOWNLOAD_EXTENSIONS.has(expectedExtension)) {
+        throw new TypeError("Requested file extension is not supported.");
+      }
       const response = await nativeModule.downloadToTempFile({
         ...request,
+        expectedExtension,
         pinnedAddresses: [...request.pinnedAddresses],
         headers: { ...request.headers }
       });
@@ -97,7 +103,7 @@ export function createNativeFileDownloadClient(nativeModule) {
             !Number.isSafeInteger(response.byteCount) || response.byteCount < 0 ||
             typeof response.sha256 !== "string" || !SHA256.test(response.sha256) ||
             (response.contentType !== null && typeof response.contentType !== "string") ||
-            typeof response.validatedExtension !== "string" || !/^[a-z0-9]{2,5}$/.test(response.validatedExtension)) {
+            typeof response.validatedExtension !== "string" || response.validatedExtension !== expectedExtension) {
           throw new TypeError("Native file-download metadata is invalid.");
         }
       } else if (response.tempFileToken !== undefined) {
