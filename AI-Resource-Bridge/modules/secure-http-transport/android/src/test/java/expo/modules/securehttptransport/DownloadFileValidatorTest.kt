@@ -24,6 +24,24 @@ class DownloadFileValidatorTest {
   }
 
   @Test
+  fun acceptsGlbWithOptionalBinaryChunk() {
+    val file = tempFile(byteArrayOf(
+      0x67, 0x6c, 0x54, 0x46,
+      0x02, 0, 0, 0,
+      0x24, 0, 0, 0, // total length 36
+      0x04, 0, 0, 0,
+      0x4a, 0x53, 0x4f, 0x4e,
+      0x7b, 0x7d, 0x20, 0x20,
+      0x04, 0, 0, 0,
+      0x42, 0x49, 0x4e, 0x00,
+      0x01, 0x02, 0x03, 0x04
+    ))
+    try {
+      assertEquals("glb", DownloadFileValidator.validate(file, "glb", "model/gltf-binary").extension)
+    } finally { file.delete() }
+  }
+
+  @Test
   fun rejectsExtensionMimeMismatch() {
     val file = tempFile(ByteArray(32))
     try {
