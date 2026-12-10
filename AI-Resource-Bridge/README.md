@@ -9,8 +9,8 @@
 ## التقنية الأساسية
 
 - Android + React Native + TypeScript
-- Expo SDK 59
-- React 19.3 وReact Native 0.89
+- Expo SDK 58.1.2
+- React 19.3 وReact Native 0.88.2
 - اختبارات تأسيسية باستخدام Node.js Test Runner
 - لا توجد مفاتيح API أو أسرار ضمن المستودع
 
@@ -49,6 +49,7 @@ AI-Resource-Bridge/
 npm install
 npm run typecheck
 npm test
+npm run expo:check
 npm start
 ```
 
