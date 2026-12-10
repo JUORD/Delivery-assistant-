@@ -1,17 +1,18 @@
 import type { ResourceCandidate, ResourceRequest } from "../types/resources";
+import type { ResourceSourceAdapter } from "./source-adapter.mjs";
 
-export interface ResourceSource {
-  readonly id: string;
-  readonly displayName: string;
-  search(request: ResourceRequest): Promise<ResourceCandidate[]>;
-  inspect?(candidate: ResourceCandidate): Promise<ResourceCandidate>;
+export type ResourceSource = ResourceSourceAdapter;
+
+export interface SearchCoordinatorResult {
+  readonly candidates: readonly ResourceCandidate[];
+  readonly sourcesAttempted: readonly string[];
+  readonly warnings: readonly string[];
+  readonly errors: readonly string[];
 }
 
 export interface SearchCoordinator {
-  search(request: ResourceRequest): Promise<{
-    candidates: ResourceCandidate[];
-    sourcesAttempted: string[];
-    warnings: string[];
-    errors: string[];
-  }>;
+  search(
+    request: ResourceRequest,
+    options?: { signal?: AbortSignal }
+  ): Promise<SearchCoordinatorResult>;
 }
