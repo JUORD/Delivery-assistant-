@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createNativeHttpClient, decodeBase64Bytes } from "../src/security/native-http-client.mjs";
+import { createNativeFileDownloadClient, createNativeHttpClient, decodeBase64Bytes } from "../src/security/native-http-client.mjs";
 
 test("decodes native Base64 bytes without browser globals", () => {
   assert.deepEqual([...decodeBase64Bytes("AQID/w==")], [1, 2, 3, 255]);
@@ -104,7 +104,17 @@ test("does not accept a path or malformed metadata as a temp-file token", async 
     cancel() {}
   };
   const client = createNativeFileDownloadClient(module);
-  await assert.rejects(client.downloadToTempFile({}), /invalid response|metadata/);
+  await assert.rejects(client.downloadToTempFile({
+    requestId: "secure-http-11",
+    url: "https://assets.example/model.glb",
+    hostname: "assets.example",
+    pinnedAddresses: ["8.8.8.8"],
+    method: "GET",
+    headers: {},
+    timeoutMs: 15000,
+    maxBytes: 1024,
+    automaticRedirects: false
+  }), /metadata/);
   assert.throws(() => client.deleteTempFile("../private.db"), /token/);
 });
 
