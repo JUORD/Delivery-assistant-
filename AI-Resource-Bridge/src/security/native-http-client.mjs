@@ -27,6 +27,11 @@ export function createNativeHttpClient(nativeModule) {
   }
   return Object.freeze({
     async executeOnce(request) {
+      if (!request || typeof request !== "object" ||
+          !Array.isArray(request.pinnedAddresses) ||
+          !request.headers || typeof request.headers !== "object" || Array.isArray(request.headers)) {
+        throw new TypeError("Native HTTP request is invalid.");
+      }
       const response = await nativeModule.executeOnce({
         ...request,
         pinnedAddresses: [...request.pinnedAddresses],
