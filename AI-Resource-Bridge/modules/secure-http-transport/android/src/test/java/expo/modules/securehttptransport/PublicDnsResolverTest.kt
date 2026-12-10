@@ -88,6 +88,9 @@ class PublicDnsResolverTest {
       assertThrows(IllegalArgumentException::class.java) {
         resolver.resolvePublicAddresses("bad label.example.com")
       }
+      assertThrows(IllegalArgumentException::class.java) {
+        resolver.resolvePublicAddresses("example.com..")
+      }
       assertTrue(!called)
     } finally {
       resolver.close()
