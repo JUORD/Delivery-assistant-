@@ -1,36 +1,42 @@
-# Native Android transport foundation
+# Native Android secure HTTP transport
 
-## Status
+## Implemented
 
-The local Android Expo module is registered, and the first native security primitives are present:
+The Android Expo module now exposes:
 
-- strict canonical IPv4 parsing;
-- native rejection of the same non-public IPv4 ranges denied by the JavaScript SafeUrlGuard;
-- an OkHttp `Dns` implementation that returns only the validated addresses supplied for one expected hostname;
-- unit tests for address parsing, denied ranges, and hostname isolation.
+- `executeOnce(request)`: one HTTPS GET or HEAD request through OkHttp;
+- `cancel(requestId)`: cancellation of the matching active OkHttp Call.
 
-This is **not yet a usable HTTP transport**. The Expo module currently exposes no network methods. No download or public-web request may use it yet.
+The implementation:
 
-## DNS pinning design
+- revalidates URL, HTTPS scheme, standard port, hostname match, request ID, method, headers, timeout, byte limit, and pinned addresses inside Kotlin;
+- uses a per-request OkHttp client with a custom `PinnedDns` resolver;
+- disables both automatic redirect modes and connection retry;
+- preserves OkHttp's default TLS trust manager, SNI, and hostname verifier;
+- enforces Content-Length when known and counts actual streamed response bytes;
+- tracks calls by request ID and calls `Call.cancel()` on cancellation;
+- returns normalized response headers and a Base64 body for bridge-safe conversion to `Uint8Array`.
 
-`PinnedDns` is constructed per request hop with the exact hostname and address list returned by SafeUrlGuard. OkHttp receives those `InetAddress` instances directly; the resolver never calls `InetAddress.getAllByName` or delegates to system DNS. A request for any other hostname fails closed.
+The JavaScript adapter is in `src/security/native-http-client.mjs`. The typed Expo module entry point is `modules/secure-http-transport/index.ts`. The Android app declares INTERNET permission.
 
-Only canonical dotted-decimal IPv4 is accepted for now. This intentionally matches the current JavaScript guard's IPv6 fail-closed behavior. Native validation is repeated because bridge inputs are untrusted.
+## Security boundaries and limitations
 
-## Remaining native transport work
+- This is Android-only. There is no iOS implementation.
+- IPv6 pinned addresses remain deliberately unsupported; the native DNS policy fails closed.
+- The bridge currently returns the response body as Base64. This duplicates memory during conversion, so large-file downloads should move to a native file-stream/storage API rather than raising the current byte limit.
+- The native module executes a single hop only. Redirects must be returned to JavaScript and revalidated by SafeUrlGuard before another call.
+- OkHttp's default TLS verification is retained. No permissive trust manager or hostname verifier is installed.
+- Unit tests cover the address policy and DNS hostname isolation. A successful Gradle build does not replace device-level tests for socket pinning, TLS behavior, cancellation races, or real streaming limits.
 
-1. Implement `executeOnce` and `cancel(requestId)` in the Expo module.
-2. Build an OkHttp client per validated hop with `PinnedDns`, `followRedirects(false)`, and `followSslRedirects(false)`.
-3. Preserve the URL hostname for TLS SNI and normal certificate/hostname verification. Do not install permissive trust managers or hostname verifiers.
-4. Validate the URL, method, request headers, timeout, and byte cap again in Kotlin.
-5. Stream the response with a strict byte counter; reject oversized Content-Length early and enforce the actual streamed byte count.
-6. Track active OkHttp Calls by request ID. Cancellation must call `Call.cancel()`, close the response body, and be idempotent.
-7. Return normalized headers and a bridge-safe body representation, then adapt it to the JavaScript `Uint8Array` contract.
-8. Add Kotlin tests for redirect behavior, TLS hostname verification, cancellation, timeout, and streamed byte limits.
-9. Keep the Android prebuild/Gradle build and `testDebugUnitTest` task in CI. A green workflow will prove compilation and the unit tests that Gradle discovers; it still will not prove device-level socket behavior.
+## CI
 
-## References
+The Android CI job runs Expo prebuild, compiles the Android app, and invokes Gradle's `testDebugUnitTest`. Instrumentation tests on an Android emulator/device remain a separate validation step.
 
-- Expo local modules are discovered from the app's `modules/` directory by Expo Autolinking.
-- OkHttp supports a custom `Dns` implementation; this module uses it to prevent a second unconstrained hostname lookup.
-- OkHttp redirect handling must remain disabled because JavaScript revalidates every redirect destination through SafeUrlGuard.
+## Next validation
+
+1. Add deterministic HTTPS integration tests using a local test server and a test-only certificate authority.
+2. Verify redirect responses are not followed by OkHttp.
+3. Verify TLS hostname mismatch is rejected.
+4. Verify cancellation closes an in-flight socket and response stream.
+5. Verify streamed byte limits reject unknown-length bodies.
+6. Exercise the module from an Android development build before connecting it to any production download workflow.
