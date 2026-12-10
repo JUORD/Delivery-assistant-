@@ -48,3 +48,85 @@ test("rejects missing native module methods and malformed response shape", async
   });
   await assert.rejects(client.executeOnce({}), /invalid/);
 });
+
+
+test("adapts streamed native file metadata and supports safe temp cleanup", async () => {
+  const calls = [];
+  const module = {
+    async downloadToTempFile(request) {
+      calls.push(request);
+      return {
+        status: 200,
+        headers: { "content-type": "model/gltf-binary" },
+        tempFileToken: "resource-a1b2c3.part",
+        byteCount: 4096,
+        sha256: "a".repeat(64),
+        contentType: "model/gltf-binary"
+      };
+    },
+    deleteTempFile(token) { calls.push(token); return true; },
+    cancel(id) { calls.push(id); }
+  };
+  const client = createNativeFileDownloadClient(module);
+  const response = await client.downloadToTempFile({
+    requestId: "secure-http-9",
+    url: "https://assets.example/model.glb",
+    hostname: "assets.example",
+    pinnedAddresses: ["8.8.8.8"],
+    method: "GET",
+    headers: {},
+    timeoutMs: 15000,
+    maxBytes: 1024 * 1024,
+    automaticRedirects: false
+  });
+  assert.equal(response.tempFileToken, "resource-a1b2c3.part");
+  assert.equal(response.byteCount, 4096);
+  assert.equal(calls[0].pinnedAddresses[0], "8.8.8.8");
+  assert.equal(client.deleteTempFile("resource-a1b2c3.part"), true);
+  client.cancel("secure-http-9");
+  assert.equal(calls[1], "resource-a1b2c3.part");
+  assert.equal(calls[2], "secure-http-9");
+});
+
+test("does not accept a path or malformed metadata as a temp-file token", async () => {
+  const module = {
+    async downloadToTempFile() {
+      return {
+        status: 200,
+        headers: {},
+        tempFileToken: "../private.db",
+        byteCount: 1,
+        sha256: "a".repeat(64),
+        contentType: null
+      };
+    },
+    deleteTempFile() { return true; },
+    cancel() {}
+  };
+  const client = createNativeFileDownloadClient(module);
+  await assert.rejects(client.downloadToTempFile({}), /invalid response|metadata/);
+  assert.throws(() => client.deleteTempFile("../private.db"), /token/);
+});
+
+test("passes redirect responses through without creating a temp-file handle", async () => {
+  const client = createNativeFileDownloadClient({
+    async downloadToTempFile() {
+      return { status: 302, headers: { location: "/next" } };
+    },
+    deleteTempFile() { return true; },
+    cancel() {}
+  });
+  const response = await client.downloadToTempFile({
+    requestId: "secure-http-10",
+    url: "https://assets.example/model.glb",
+    hostname: "assets.example",
+    pinnedAddresses: ["8.8.8.8"],
+    method: "GET",
+    headers: {},
+    timeoutMs: 15000,
+    maxBytes: 1024,
+    automaticRedirects: false
+  });
+  assert.equal(response.status, 302);
+  assert.equal("tempFileToken" in response, false);
+});
