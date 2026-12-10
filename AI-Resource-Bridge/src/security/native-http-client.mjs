@@ -54,3 +54,73 @@ export function createNativeHttpClient(nativeModule) {
     }
   });
 }
+
+
+const TEMP_FILE_TOKEN = /^resource-[A-Za-z0-9_-]{3,80}\.part$/;
+const SHA256 = /^[a-f0-9]{64}$/;
+
+/**
+ * Adapt native streaming downloads without exposing arbitrary filesystem paths.
+ * The native module returns only an opaque temporary-file token.
+ */
+export function createNativeFileDownloadClient(nativeModule) {
+  if (!nativeModule ||
+      typeof nativeModule.downloadToTempFile !== "function" ||
+      typeof nativeModule.deleteTempFile !== "function" ||
+      typeof nativeModule.cancel !== "function") {
+    throw new TypeError("The SecureHttpTransport file-download methods are unavailable.");
+  }
+
+  return Object.freeze({
+    async downloadToTempFile(request) {
+      if (!request || typeof request !== "object" ||
+          !Array.isArray(request.pinnedAddresses) ||
+          !request.headers || typeof request.headers !== "object" || Array.isArray(request.headers)) {
+        throw new TypeError("Native file-download request is invalid.");
+      }
+      const response = await nativeModule.downloadToTempFile({
+        ...request,
+        pinnedAddresses: [...request.pinnedAddresses],
+        headers: { ...request.headers }
+      });
+      if (!response || typeof response !== "object" ||
+          !Number.isInteger(response.status) ||
+          response.status < 100 || response.status > 599 ||
+          !response.headers || typeof response.headers !== "object" || Array.isArray(response.headers)) {
+        throw new TypeError("Native file-download module returned an invalid response.");
+      }
+
+      if (response.status === 200) {
+        if (typeof response.tempFileToken !== "string" ||
+            !TEMP_FILE_TOKEN.test(response.tempFileToken) ||
+            !Number.isSafeInteger(response.byteCount) || response.byteCount < 0 ||
+            typeof response.sha256 !== "string" || !SHA256.test(response.sha256) ||
+            (response.contentType !== null && typeof response.contentType !== "string")) {
+          throw new TypeError("Native file-download metadata is invalid.");
+        }
+      } else if (response.tempFileToken !== undefined) {
+        throw new TypeError("A non-success response cannot include a temporary file.");
+      }
+
+      return Object.freeze({
+        status: response.status,
+        headers: Object.freeze({ ...response.headers }),
+        ...(response.tempFileToken === undefined ? {} : {
+          tempFileToken: response.tempFileToken,
+          byteCount: response.byteCount,
+          sha256: response.sha256,
+          contentType: response.contentType
+        })
+      });
+    },
+    deleteTempFile(token) {
+      if (typeof token !== "string" || !TEMP_FILE_TOKEN.test(token)) {
+        throw new TypeError("Temporary file token is invalid.");
+      }
+      return nativeModule.deleteTempFile(token);
+    },
+    cancel(requestId) {
+      nativeModule.cancel(requestId);
+    }
+  });
+}
