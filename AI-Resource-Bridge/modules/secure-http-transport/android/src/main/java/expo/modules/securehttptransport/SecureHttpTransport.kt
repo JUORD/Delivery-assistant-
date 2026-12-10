@@ -165,13 +165,21 @@ internal class SecureHttpTransport {
       "Automatic redirects must be disabled."
     }
 
-    val timeoutMs = (input["timeoutMs"] as? Number)?.toInt()
+    val timeoutValue = (input["timeoutMs"] as? Number)?.toDouble()
       ?: throw IllegalArgumentException("Timeout is required.")
-    require(timeoutMs in 1000..60000) { "Timeout is outside the allowed range." }
+    require(timeoutValue.isFinite() && timeoutValue % 1.0 == 0.0 && timeoutValue in 1000.0..60000.0) {
+      "Timeout is outside the allowed range."
+    }
+    val timeoutMs = timeoutValue.toInt()
 
-    val maxBytes = (input["maxBytes"] as? Number)?.toInt()
+    val maxBytesValue = (input["maxBytes"] as? Number)?.toDouble()
       ?: throw IllegalArgumentException("Maximum response size is required.")
-    require(maxBytes in 1..(50 * 1024 * 1024)) { "Maximum response size is outside the allowed range." }
+    require(
+      maxBytesValue.isFinite() &&
+        maxBytesValue % 1.0 == 0.0 &&
+        maxBytesValue in 1.0..(50 * 1024 * 1024).toDouble()
+    ) { "Maximum response size is outside the allowed range." }
+    val maxBytes = maxBytesValue.toInt()
 
     val rawHeaders = input["headers"] as? Map<*, *>
       ?: throw IllegalArgumentException("Request headers are required.")
