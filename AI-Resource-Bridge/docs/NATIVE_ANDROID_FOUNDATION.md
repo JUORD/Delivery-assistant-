@@ -15,6 +15,8 @@ The implementation:
 - preserves OkHttp's default TLS trust manager, SNI, and hostname verifier;
 - enforces Content-Length when known and counts actual streamed response bytes;
 - tracks calls by request ID and calls `Call.cancel()` on cancellation;
+- bounds cancellation bookkeeping (up to 128 pending cancellation IDs and 512 recent completed IDs) to avoid unbounded growth;
+- rejects fractional timeout and byte-limit values instead of silently truncating them;
 - returns normalized response headers and a Base64 body for bridge-safe conversion to `Uint8Array`.
 
 The JavaScript adapter is in `src/security/native-http-client.mjs`. The typed Expo module entry point is `modules/secure-http-transport/index.ts`. The Android app declares INTERNET permission.
@@ -26,7 +28,8 @@ The JavaScript adapter is in `src/security/native-http-client.mjs`. The typed Ex
 - The bridge currently returns the response body as Base64. This duplicates memory during conversion, so large-file downloads should move to a native file-stream/storage API rather than raising the current byte limit.
 - The native module executes a single hop only. Redirects must be returned to JavaScript and revalidated by SafeUrlGuard before another call.
 - OkHttp's default TLS verification is retained. No permissive trust manager or hostname verifier is installed.
-- Unit tests cover the address policy and DNS hostname isolation. A successful Gradle build does not replace device-level tests for socket pinning, TLS behavior, cancellation races, or real streaming limits.
+- Kotlin unit tests cover request validation, canonical/public IPv4 parsing, DNS hostname isolation, CR/LF header rejection, and integer-only limits. CI #75 successfully compiled the Android app and ran the module's unit tests.
+- Deterministic local HTTPS integration tests are being validated separately before merge. A successful JVM test run does not replace device-level tests for the Expo bridge, socket pinning on Android, TLS behavior, cancellation races, or real streaming limits.
 
 ## CI
 
