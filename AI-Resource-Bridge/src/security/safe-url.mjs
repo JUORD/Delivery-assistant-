@@ -16,7 +16,7 @@ const IPV4_BLOCKED = [
 function parseIPv4(value) {
   if (typeof value !== "string") return null;
   const parts = value.split(".");
-  if (parts.length !== 4 || parts.some(part => !/^\\d{1,3}$/.test(part))) return null;
+  if (parts.length !== 4 || parts.some(part => !/^\d{1,3}$/.test(part))) return null;
   const octets = parts.map(Number);
   if (octets.some(n => n < 0 || n > 255)) return null;
   return octets;
@@ -40,7 +40,7 @@ export function isPublicIPv4(address) {
 }
 
 function normalizeHost(hostname) {
-  return hostname.toLowerCase().replace(/\\.$/, "");
+  return hostname.toLowerCase().replace(/\.$/, "");
 }
 
 function isBlockedHostname(hostname) {
