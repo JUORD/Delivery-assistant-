@@ -17,7 +17,7 @@ The extension is an explicit field in the native request. It is not inferred fro
 - Unknown extensions are rejected.
 - Missing or mismatched Content-Type is rejected.
 - Invalid/truncated signatures are rejected.
-- GLB must declare version 2 and an exact file length; its first chunk must be a JSON chunk with a minimally valid JSON-object opening.
+- GLB must declare version 2 and an exact file length; its first chunk must be a JSON chunk with a minimally valid JSON-object opening. A second optional BIN chunk is accepted; extra or out-of-order chunks are rejected.
 - Any validation failure deletes the temporary file before the native call returns.
 - Redirects and non-200 responses do not create a file token.
 - The byte ceiling and streaming SHA-256 checks remain active before format validation.
