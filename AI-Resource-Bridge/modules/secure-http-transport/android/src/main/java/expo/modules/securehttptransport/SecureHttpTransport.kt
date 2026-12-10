@@ -1,0 +1,201 @@
+package expo.modules.securehttptransport
+
+import android.util.Base64
+import okhttp3.ConnectionPool
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+
+/**
+ * Executes one HTTPS request hop only. Redirects are returned to JavaScript,
+ * where SafeUrlGuard validates the next destination before another hop.
+ *
+ * The default OkHttp TLS socket factory and hostname verifier are deliberately
+ * retained. DNS is pinned to the validated IPv4 list and never falls back to
+ * the operating system resolver.
+ */
+internal class SecureHttpTransport {
+  private val activeCalls = ConcurrentHashMap<String, okhttp3.Call>()
+  private val cancelledBeforeStart = ConcurrentHashMap.newKeySet<String>()
+
+  fun cancel(requestId: String) {
+    if (!REQUEST_ID.matches(requestId)) return
+    val call = activeCalls[requestId]
+    if (call != null) {
+      call.cancel()
+    } else {
+      // Covers the narrow bridge scheduling race where cancel arrives before
+      // AsyncFunction has registered its OkHttp Call.
+      cancelledBeforeStart.add(requestId)
+    }
+  }
+
+  fun executeOnce(input: Map<String, Any?>): Map<String, Any> {
+    val request = validateRequest(input)
+    if (cancelledBeforeStart.remove(request.requestId)) {
+      throw IOException("Request was cancelled.")
+    }
+
+    val client = OkHttpClient.Builder()
+      .dns(PinnedDns(request.hostname, request.pinnedAddresses))
+      .followRedirects(false)
+      .followSslRedirects(false)
+      .retryOnConnectionFailure(false)
+      .connectTimeout(request.timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+      .readTimeout(request.timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+      .writeTimeout(request.timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+      .callTimeout(request.timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+      .connectionPool(ConnectionPool(0, 1, TimeUnit.NANOSECONDS))
+      .build()
+
+    val builder = Request.Builder().url(request.url)
+    if (request.method == "HEAD") builder.head() else builder.get()
+    request.headers.forEach { (name, value) -> builder.header(name, value) }
+
+    val call = client.newCall(builder.build())
+    check(activeCalls.putIfAbsent(request.requestId, call) == null) {
+      "Duplicate native request ID."
+    }
+    if (cancelledBeforeStart.remove(request.requestId)) call.cancel()
+
+    try {
+      call.execute().use { response ->
+        return encodeResponse(response, request.maxBytes)
+      }
+    } finally {
+      activeCalls.remove(request.requestId, call)
+      cancelledBeforeStart.remove(request.requestId)
+      client.connectionPool.evictAll()
+      client.dispatcher.executorService.shutdown()
+    }
+  }
+
+  private fun encodeResponse(response: Response, maxBytes: Int): Map<String, Any> {
+    val headers = linkedMapOf<String, String>()
+    response.headers.names().forEach { name ->
+      headers[name.lowercase(Locale.ROOT)] = response.header(name).orEmpty()
+    }
+
+    val body = response.body
+    val expectedLength = body?.contentLength() ?: 0L
+    if (expectedLength > maxBytes.toLong()) {
+      throw IOException("Response exceeded the configured byte limit.")
+    }
+
+    val output = ByteArrayOutputStream(minOf(maxBytes, 16 * 1024))
+    if (body != null) {
+      body.byteStream().use { stream ->
+        val buffer = ByteArray(8192)
+        var total = 0
+        while (true) {
+          val read = stream.read(buffer)
+          if (read < 0) break
+          if (read == 0) continue
+          if (total > maxBytes - read) {
+            throw IOException("Response exceeded the configured byte limit.")
+          }
+          output.write(buffer, 0, read)
+          total += read
+        }
+      }
+    }
+
+    return mapOf(
+      "status" to response.code,
+      "headers" to headers,
+      "bodyBase64" to Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+    )
+  }
+
+  private data class ValidatedRequest(
+    val requestId: String,
+    val url: okhttp3.HttpUrl,
+    val hostname: String,
+    val pinnedAddresses: List<String>,
+    val method: String,
+    val headers: Map<String, String>,
+    val timeoutMs: Int,
+    val maxBytes: Int
+  )
+
+  private fun validateRequest(input: Map<String, Any?>): ValidatedRequest {
+    val requestId = input["requestId"] as? String
+      ?: throw IllegalArgumentException("Native request ID is required.")
+    require(REQUEST_ID.matches(requestId)) { "Native request ID is invalid." }
+
+    val rawUrl = input["url"] as? String
+      ?: throw IllegalArgumentException("HTTPS URL is required.")
+    require(rawUrl.length <= 8192) { "URL is too long." }
+    val url = rawUrl.toHttpUrlOrNull()
+      ?: throw IllegalArgumentException("URL is invalid.")
+    require(url.isHttps) { "Only HTTPS requests are supported." }
+    require(url.username.isEmpty() && url.password.isEmpty()) { "URL credentials are not allowed." }
+    require(url.port == 443) { "Only the standard HTTPS port is supported." }
+    require(url.encodedFragment.isEmpty()) { "URL fragments are not allowed." }
+
+    val hostname = input["hostname"] as? String
+      ?: throw IllegalArgumentException("Validated hostname is required.")
+    require(hostname.isNotBlank() && hostname.length <= 253) { "Hostname is invalid." }
+    require(url.host.equals(hostname, ignoreCase = true)) {
+      "URL hostname does not match the validated hostname."
+    }
+
+    val rawAddresses = input["pinnedAddresses"] as? List<*>
+      ?: throw IllegalArgumentException("Pinned addresses are required.")
+    require(rawAddresses.isNotEmpty() && rawAddresses.size <= 16) {
+      "Pinned address count is invalid."
+    }
+    val addresses = rawAddresses.map {
+      it as? String ?: throw IllegalArgumentException("Pinned address is invalid.")
+    }.distinct()
+    // Constructor validates every address and fails closed for IPv6 for now.
+    PinnedDns(hostname, addresses)
+
+    val method = input["method"] as? String
+      ?: throw IllegalArgumentException("HTTP method is required.")
+    require(method == "GET" || method == "HEAD") { "HTTP method is not allowed." }
+
+    require(input["automaticRedirects"] == false) {
+      "Automatic redirects must be disabled."
+    }
+
+    val timeoutMs = (input["timeoutMs"] as? Number)?.toInt()
+      ?: throw IllegalArgumentException("Timeout is required.")
+    require(timeoutMs in 1000..60000) { "Timeout is outside the allowed range." }
+
+    val maxBytes = (input["maxBytes"] as? Number)?.toInt()
+      ?: throw IllegalArgumentException("Maximum response size is required.")
+    require(maxBytes in 1..(50 * 1024 * 1024)) { "Maximum response size is outside the allowed range." }
+
+    val rawHeaders = input["headers"] as? Map<*, *>
+      ?: throw IllegalArgumentException("Request headers are required.")
+    val headers = linkedMapOf<String, String>()
+    rawHeaders.forEach { (rawName, rawValue) ->
+      val name = rawName as? String ?: throw IllegalArgumentException("Header name is invalid.")
+      val value = rawValue as? String ?: throw IllegalArgumentException("Header value is invalid.")
+      val normalizedName = name.lowercase(Locale.ROOT)
+      require(normalizedName == "accept" || normalizedName == "accept-language") {
+        "Request header is not allowed."
+      }
+      require(value.length <= 256 && !value.contains('\r') && !value.contains('\n')) {
+        "Request header value is invalid."
+      }
+      headers[if (normalizedName == "accept") "Accept" else "Accept-Language"] = value
+    }
+
+    return ValidatedRequest(
+      requestId, url, hostname.lowercase(Locale.ROOT), addresses,
+      method, headers, timeoutMs, maxBytes
+    )
+  }
+
+  private companion object {
+    val REQUEST_ID = Regex("^secure-http-[0-9]{1,12}$")
+  }
+}
