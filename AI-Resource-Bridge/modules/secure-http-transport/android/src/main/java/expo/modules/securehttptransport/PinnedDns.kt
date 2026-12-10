@@ -3,6 +3,7 @@ package expo.modules.securehttptransport
 import okhttp3.Dns
 import java.net.InetAddress
 import java.net.UnknownHostException
+import java.util.Locale
 
 /**
  * OkHttp DNS implementation that returns only addresses supplied by the
@@ -12,7 +13,7 @@ internal class PinnedDns(
   expectedHostname: String,
   pinnedAddresses: List<String>
 ) : Dns {
-  private val hostname = expectedHostname.lowercase()
+  private val hostname = expectedHostname.lowercase(Locale.ROOT)
   private val addresses: List<InetAddress>
 
   init {
