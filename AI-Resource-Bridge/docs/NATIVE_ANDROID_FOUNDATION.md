@@ -32,14 +32,13 @@ The JavaScript adapter is in `src/security/native-http-client.mjs`. The typed Ex
 
 The Android CI job runs Expo prebuild, compiles the Android app, and invokes Gradle's `testDebugUnitTest`. Instrumentation tests on an Android emulator/device remain a separate validation step.
 
-## Next validation
+## Remaining validation and implementation
 
-1. Add deterministic HTTPS integration tests using a local test server and a test-only certificate authority.
-2. Verify redirect responses are not followed by OkHttp.
-3. Verify TLS hostname mismatch is rejected.
-4. Verify cancellation closes an in-flight socket and response stream.
-5. Verify streamed byte limits reject unknown-length bodies.
-6. Exercise the module from an Android development build before connecting it to any production download workflow.
+1. Add Android emulator/device instrumentation tests for the Expo bridge, socket cancellation, TLS hostname verification, and real network behavior.
+2. Connect a bounded DNS resolver that returns every A/AAAA answer; keep unsupported or mixed private/public answers fail-closed.
+3. Implement native-to-file streaming into app-private temporary storage instead of buffering large responses as Base64.
+4. Verify MIME type, file signature, extension, size, and cryptographic digest before atomically moving completed files into managed storage.
+5. Test cancellation, partial-file cleanup, and memory behavior on physical Android devices before enabling production downloads.
 
 
 ## Deterministic HTTPS integration coverage
