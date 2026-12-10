@@ -18,5 +18,8 @@
   "devDependencies": {
     "@types/react": "19.3.0",
     "typescript": "6.0.3"
+  },
+  "overrides": {
+    "@expo/ws-tunnel": "2.0.1"
   }
 }
