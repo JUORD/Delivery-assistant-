@@ -38,9 +38,9 @@ test("inspection and local lookup require stable IDs", () => {
   assert.equal(safeParseToolInput("get_local_resource", { localResourceId: "local:1" }).success, true);
 });
 
-test("download requires explicit confirmation and a candidate ID, never a model URL", () => {
-  assert.equal(safeParseToolInput("download_resource", { candidateId: "candidate-1" }).success, false);
-  assert.equal(safeParseToolInput("download_resource", { candidateId: "candidate-1", confirmed: true }).success, true);
+test("download accepts only a candidate ID; confirmation is not model-controlled", () => {
+  assert.equal(safeParseToolInput("download_resource", { candidateId: "candidate-1" }).success, true);
+  assert.equal(safeParseToolInput("download_resource", { candidateId: "candidate-1", confirmed: true }).success, false);
   assert.equal(safeParseToolInput("download_resource", { url: "https://example.com/file" }).success, false);
 });
 
