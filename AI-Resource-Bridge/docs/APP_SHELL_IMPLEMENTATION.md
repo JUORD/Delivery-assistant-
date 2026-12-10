@@ -20,8 +20,10 @@ The initial manifest used Expo SDK 59.0.0. At the time of this implementation, S
 
 - GitHub files were written and fetched back for content verification.
 - The three Node.js smoke tests were executed locally with Node.js 22.16.0: **3 passed, 0 failed**.
-- Dependency installation and lockfile generation were attempted, but npm did not complete within the available network execution window. No `package-lock.json` was created or committed.
-- TypeScript checking, `expo install --check`, Expo Doctor, and Android build have **not** been executed because dependencies could not be installed.
+- GitHub Actions successfully installed dependencies and ran TypeScript checking: **passed**.
+- The three smoke tests ran in GitHub Actions: **3 passed, 0 failed**.
+- The first `expo install --check` run identified two tooling-version mismatches: `@types/react` expected `~19.3.0` (the project had `19.2.7`) and TypeScript expected `~6.0.3` (the project had `5.9.3`). Both pins have now been corrected to `19.3.0` and `6.0.3`; the workflow will re-run on this commit.
+- Expo Doctor and Android build have not yet completed successfully. No `package-lock.json` has been committed; CI currently installs with `npm install`.
 
 The successful smoke tests validate repository configuration and basic file presence only. They do not prove that the Expo application compiles or launches.
 
@@ -34,4 +36,4 @@ The successful smoke tests validate repository configuration and basic file pres
 
 ## Next gate
 
-Run `npm install` in a network-enabled environment from this directory and commit the generated `package-lock.json`. Then run `npm run typecheck`, `npm run expo:check`, `npm test`, and an Android development build. Resolve any failures before implementing runtime schemas for the four tools.
+Confirm the corrected GitHub Actions run passes `npm run typecheck`, `npm run expo:check`, and Expo Doctor. Then generate and commit a reproducible `package-lock.json`, and complete an Android development build before implementing runtime schemas for the four tools.
