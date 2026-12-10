@@ -48,9 +48,17 @@ internal object DownloadFileValidator {
       }
       val version = readUInt32LE(input)
       val declaredLength = readUInt32LE(input)
-      if (version != 2L || declaredLength != file.length()) {
+      val jsonChunkLength = readUInt32LE(input)
+      val jsonChunkType = ByteArray(4)
+      input.readFully(jsonChunkType)
+      if (version != 2L || declaredLength != file.length() ||
+        jsonChunkLength < 4L || jsonChunkLength % 4L != 0L ||
+        20L + jsonChunkLength != file.length() ||
+        !jsonChunkType.contentEquals(byteArrayOf(0x4a, 0x53, 0x4f, 0x4e))) {
         throw IOException("GLB header is invalid.")
       }
+      val firstJsonByte = input.readUnsignedByte()
+      if (firstJsonByte != 0x7b) throw IOException("GLB JSON chunk is invalid.")
     }
   }
 
