@@ -129,7 +129,7 @@ class SecureHttpTransportIntegrationTest {
 
     fun bodyText(response: Map<String, Any>): String {
       val encoded = response["bodyBase64"] as String
-      return String(android.util.Base64.decode(encoded, android.util.Base64.DEFAULT), Charsets.UTF_8)
+      return String(java.util.Base64.getDecoder().decode(encoded), Charsets.UTF_8)
     }
 
     override fun close() {

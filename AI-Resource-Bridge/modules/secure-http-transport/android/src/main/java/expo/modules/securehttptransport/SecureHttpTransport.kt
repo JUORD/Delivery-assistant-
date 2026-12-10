@@ -18,10 +18,9 @@ import java.util.concurrent.TimeUnit
  * The default OkHttp TLS socket factory and hostname verifier are deliberately
  * retained. DNS is pinned to the validated IPv4 list and never falls back to
  * the operating system resolver.
- */
-/**
- * Internal seams support deterministic local tests. The Expo module uses the
- * strict defaults and does not expose these overrides to JavaScript.
+ *
+ * Internal constructor seams support deterministic local tests. The Expo
+ * module uses strict defaults and does not expose these overrides to JavaScript.
  */
 internal class SecureHttpTransport(
   private val dnsFactory: (String, List<String>) -> okhttp3.Dns = { hostname, addresses ->
@@ -30,6 +29,10 @@ internal class SecureHttpTransport(
   private val allowedHttpsPort: Int = 443,
   private val configureClientForTesting: (OkHttpClient.Builder) -> Unit = {}
 ) {
+  init {
+    require(allowedHttpsPort in 1..65535) { "Configured HTTPS port is invalid." }
+  }
+
   private val lifecycleLock = Any()
   private val activeCalls = mutableMapOf<String, okhttp3.Call>()
   private val cancelledBeforeStart = linkedSetOf<String>()
