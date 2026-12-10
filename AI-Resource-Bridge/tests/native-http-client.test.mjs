@@ -61,7 +61,8 @@ test("adapts streamed native file metadata and supports safe temp cleanup", asyn
         tempFileToken: "resource-a1b2c3.part",
         byteCount: 4096,
         sha256: "a".repeat(64),
-        contentType: "model/gltf-binary"
+        contentType: "model/gltf-binary",
+        validatedExtension: "glb"
       };
     },
     deleteTempFile(token) { calls.push(token); return true; },
@@ -77,10 +78,12 @@ test("adapts streamed native file metadata and supports safe temp cleanup", asyn
     headers: {},
     timeoutMs: 15000,
     maxBytes: 1024 * 1024,
-    automaticRedirects: false
+    automaticRedirects: false,
+    expectedExtension: "glb"
   });
   assert.equal(response.tempFileToken, "resource-a1b2c3.part");
   assert.equal(response.byteCount, 4096);
+  assert.equal(response.validatedExtension, "glb");
   assert.equal(calls[0].pinnedAddresses[0], "8.8.8.8");
   assert.equal(client.deleteTempFile("resource-a1b2c3.part"), true);
   client.cancel("secure-http-9");
@@ -113,7 +116,8 @@ test("does not accept a path or malformed metadata as a temp-file token", async 
     headers: {},
     timeoutMs: 15000,
     maxBytes: 1024,
-    automaticRedirects: false
+    automaticRedirects: false,
+    expectedExtension: "glb"
   }), /metadata/);
   assert.throws(() => client.deleteTempFile("../private.db"), /token/);
 });
@@ -135,7 +139,8 @@ test("passes redirect responses through without creating a temp-file handle", as
     headers: {},
     timeoutMs: 15000,
     maxBytes: 1024,
-    automaticRedirects: false
+    automaticRedirects: false,
+    expectedExtension: "glb"
   });
   assert.equal(response.status, 302);
   assert.equal("tempFileToken" in response, false);
