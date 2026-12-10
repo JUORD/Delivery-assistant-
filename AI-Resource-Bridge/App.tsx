@@ -1,10 +1,9 @@
-import { StatusBar } from "expo-status-bar";
-import { StyleSheet, Text, View } from "react-native";
+import { StatusBar, StyleSheet, Text, View } from "react-native";
 
 export default function App() {
   return (
     <View style={styles.screen}>
-      <StatusBar style="auto" />
+      <StatusBar barStyle="light-content" />
       <View style={styles.panel}>
         <Text style={styles.eyebrow}>DELIVERY ASSISTANT</Text>
         <Text style={styles.title}>AI Resource Bridge</Text>
