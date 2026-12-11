@@ -74,3 +74,30 @@ test("invalid handler registration is rejected immediately", () => {
   assert.throws(() => createToolDispatcher({ handlers: { arbitrary: () => null } }));
   assert.throws(() => createToolDispatcher({ handlers: { inspect_resource: "not-a-function" } }));
 });
+
+test("dispatcher exposes read and release tools only after runtime validation", async () => {
+  const calls = [];
+  const dispatch = createToolDispatcher({
+    handlers: {
+      read_local_resource: async input => { calls.push(["read", input.offset]); return { byteCount: 1 }; },
+      release_local_resource: async input => { calls.push(["release", input.handleId]); return { released: true }; }
+    }
+  });
+  const invalid = await dispatch({
+    id: "call-10", name: "read_local_resource",
+    arguments: { handleId: "handle-abcdefghijklmnop", offset: -1 }
+  });
+  assert.equal(invalid.result.error.code, "INVALID_ARGUMENTS");
+  assert.equal(calls.length, 0);
+  const read = await dispatch({
+    id: "call-11", name: "read_local_resource",
+    arguments: { handleId: "handle-abcdefghijklmnop", offset: 0, maxBytes: 32 }
+  });
+  assert.equal(read.result.ok, true);
+  const release = await dispatch({
+    id: "call-12", name: "release_local_resource",
+    arguments: { handleId: "handle-abcdefghijklmnop" }
+  });
+  assert.equal(release.result.ok, true);
+  assert.deepEqual(calls.map(call => call[0]), ["read", "release"]);
+});
