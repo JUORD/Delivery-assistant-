@@ -52,13 +52,51 @@ internal class SecureResourceStorage(
     }
 
     val stagingRoot = stagingDirectory.canonicalFile
-    if (!stagingRoot.exists() || !stagingRoot.isDirectory) {
-      throw IOException("Managed staging directory is unavailable.")
+    if (stagingRoot.exists() && !stagingRoot.isDirectory) {
+      throw IOException("Managed staging location is not a directory.")
     }
     val source = File(stagingRoot, tempFileToken)
     val canonicalSource = source.canonicalFile
-    if (canonicalSource.parentFile != stagingRoot || !canonicalSource.isFile) {
-      throw IOException("Temporary file is missing or outside the managed staging directory.")
+    if (canonicalSource.parentFile != stagingRoot || canonicalSource.name != tempFileToken) {
+      throw IOException("Temporary file is outside the managed staging directory.")
+    }
+
+    if (!resourceDirectory.exists() && !resourceDirectory.mkdirs()) {
+      throw IOException("Could not create the permanent resource directory.")
+    }
+    val resourceRoot = resourceDirectory.canonicalFile
+    if (!resourceRoot.isDirectory) throw IOException("Permanent resource location is invalid.")
+
+    val fileName = "$localResourceId.$normalizedExtension"
+    val destination = File(resourceRoot, fileName)
+    if (destination.canonicalFile.parentFile != resourceRoot) {
+      throw IOException("Permanent resource destination is unsafe.")
+    }
+
+    // Recovery is idempotent after a process death between rename and the
+    // SQLite AVAILABLE transaction. Reuse only the exact expected file,
+    // after rechecking signature, byte count, and digest.
+    if (destination.exists()) {
+      if (canonicalSource.exists()) {
+        throw IOException("Both staging and final resource files exist; refusing ambiguous recovery.")
+      }
+      if (!destination.isFile || destination.length() != expectedByteCount ||
+        destination.length() > maxBytes) {
+        throw IOException("Existing committed resource does not match the expected size.")
+      }
+      val validatedFormat = DownloadFileValidator.validate(
+        destination, normalizedExtension, declaredMimeType
+      )
+      val actualSha256 = sha256(destination)
+      if (actualSha256 != expectedSha256) {
+        throw IOException("Existing committed resource digest does not match.")
+      }
+      syncDirectory(resourceRoot)
+      return promotionResult(localResourceId, fileName, expectedByteCount, actualSha256, validatedFormat)
+    }
+
+    if (!stagingRoot.isDirectory || !canonicalSource.isFile) {
+      throw IOException("Temporary file is missing and no committed resource exists.")
     }
     if (canonicalSource.length() != expectedByteCount || canonicalSource.length() > maxBytes) {
       throw IOException("Temporary file size does not match the verified download.");
@@ -72,21 +110,9 @@ internal class SecureResourceStorage(
     }
 
     val actualSha256 = sha256(canonicalSource)
-    if (!actualSha256.equals(expectedSha256, ignoreCase = false)) {
+    if (actualSha256 != expectedSha256) {
       canonicalSource.delete()
       throw IOException("Temporary file digest does not match the verified download.")
-    }
-
-    if (!resourceDirectory.exists() && !resourceDirectory.mkdirs()) {
-      throw IOException("Could not create the permanent resource directory.")
-    }
-    val resourceRoot = resourceDirectory.canonicalFile
-    if (!resourceRoot.isDirectory) throw IOException("Permanent resource location is invalid.")
-
-    val fileName = "$localResourceId.$normalizedExtension"
-    val destination = File(resourceRoot, fileName)
-    if (destination.canonicalFile.parentFile != resourceRoot || destination.exists()) {
-      throw IOException("Permanent resource destination already exists or is unsafe.")
     }
 
     // Reserve the final name first to prevent accidental overwrite by a
@@ -104,21 +130,31 @@ internal class SecureResourceStorage(
         destination.length() != expectedByteCount) {
         throw IOException("Atomic resource promotion did not complete as expected.")
       }
+      syncDirectory(stagingRoot)
       syncDirectory(resourceRoot)
     } catch (error: Exception) {
       if (!moved && destination.exists()) destination.delete()
       throw error
     }
 
-    return mapOf(
-      "localResourceId" to localResourceId,
-      "relativePath" to "resources/$fileName",
-      "byteCount" to expectedByteCount,
-      "sha256" to actualSha256,
-      "validatedExtension" to validatedFormat.extension,
-      "contentType" to validatedFormat.mimeType
-    )
+    return promotionResult(localResourceId, fileName, expectedByteCount, actualSha256, validatedFormat)
   }
+
+
+  private fun promotionResult(
+    localResourceId: String,
+    fileName: String,
+    byteCount: Long,
+    digest: String,
+    validatedFormat: DownloadFileValidator.ValidatedFormat
+  ): Map<String, Any> = mapOf(
+    "localResourceId" to localResourceId,
+    "relativePath" to "resources/$fileName",
+    "byteCount" to byteCount,
+    "sha256" to digest,
+    "validatedExtension" to validatedFormat.extension,
+    "contentType" to validatedFormat.mimeType
+  )
 
   private fun sha256(file: File): String {
     val digest = MessageDigest.getInstance("SHA-256")
