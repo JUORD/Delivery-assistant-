@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -11,7 +11,7 @@ import {
   View
 } from "react-native";
 import { openDatabaseAsync } from "expo-sqlite";
-import { nativeApprovalTokenFactory, nativeDnsResolver, nativeFileDownloadClient, nativeHttpClient, nativeResourceStorageClient } from "./modules/secure-http-transport";
+import { nativeApprovalTokenFactory, nativeDnsResolver, nativeFileDownloadClient, nativeHttpClient, nativeProviderCredentialClient, nativeResourceStorageClient } from "./modules/secure-http-transport";
 import { initializeLocalResourceStorage } from "./src/storage/initialize-local-resource-storage.mjs";
 import { createSafeUrlGuard } from "./src/security/safe-url.mjs";
 import { createDownloadApprovalGate } from "./src/security/download-approval-gate.mjs";
@@ -20,6 +20,11 @@ import { createLocalResourceDownloadService } from "./src/storage/local-resource
 import type { AvailableLibraryResourceRecord } from "./src/storage/resource-repository.mjs";
 import type { ResourceCandidate } from "./src/types/resources";
 import { createDefaultSearchCoordinator, createDefaultWikimediaImageInspector } from "./src/search/create-default-search-coordinator.mjs";
+import { createOpenAICompatibleProvider } from "./src/ai/openai-compatible-provider.mjs";
+import { createResourceAssistant } from "./src/ai/resource-assistant.mjs";
+import { RESOURCE_TOOL_DEFINITIONS } from "./src/ai/resource-tool-definitions.mjs";
+import { createResourceToolHandlers } from "./src/dispatcher/resource-tool-handlers.mjs";
+import { createToolDispatcher } from "./src/dispatcher/tool-dispatcher.mjs";
 
 const searchCoordinator = createDefaultSearchCoordinator({ nativeHttpClient, nativeDnsResolver });
 const imageInspector = createDefaultWikimediaImageInspector({ nativeHttpClient, nativeDnsResolver });
@@ -50,6 +55,16 @@ export default function App() {
   const [downloadService, setDownloadService] = useState<ReturnType<typeof createLocalResourceDownloadService> | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadResults, setDownloadResults] = useState<Record<string, string>>({});
+  const [providerApiKey, setProviderApiKey] = useState("");
+  const [providerConfigured, setProviderConfigured] = useState(false);
+  const [connectingAI, setConnectingAI] = useState(false);
+  const [aiModel, setAiModel] = useState("gpt-4o-mini");
+  const [resourceAssistant, setResourceAssistant] = useState<ReturnType<typeof createResourceAssistant> | null>(null);
+  const [chatInput, setChatInput] = useState("");
+  const [chatMessages, setChatMessages] = useState<Array<{ role: "user" | "assistant"; content: string }>>([]);
+  const [aiStatus, setAiStatus] = useState("لم يتم ربط نموذج ذكاء اصطناعي بعد");
+  const [sendingAIMessage, setSendingAIMessage] = useState(false);
+  const inspectedCandidateCache = useRef(new Map<string, Awaited<ReturnType<typeof imageInspector.inspect>>>());
 
   const refreshLibrary = useCallback(async () => {
     if (!initializedStorage) return;
@@ -72,6 +87,11 @@ export default function App() {
       });
       if (!active) return;
       setInitializedStorage(initialized);
+      void nativeProviderCredentialClient.has("openai").then(configured => {
+        if (active) setProviderConfigured(configured);
+      }).catch(() => {
+        if (active) setProviderConfigured(false);
+      });
       const guard = createSafeUrlGuard({ resolveHost: async hostname => [...await nativeDnsResolver(hostname)] });
       const approvalGate = createDownloadApprovalGate({ tokenFactory: nativeApprovalTokenFactory });
       const approvedExecutor = createApprovedDownloadExecutor({
@@ -147,6 +167,7 @@ export default function App() {
     setInspectionResults(current => ({ ...current, [candidate.id]: "جارٍ فحص الرابط والحجم ونوع الملف..." }));
     try {
       const result = await imageInspector.inspect(candidate);
+      inspectedCandidateCache.current.set(candidate.id, result);
       setInspectionResults(current => ({
         ...current,
         [candidate.id]: `اجتاز الفحص: ${result.summary.contentType} · ${formatBytes(result.summary.byteSize)} · ${result.binding.expectedExtension.toUpperCase()}`
@@ -197,6 +218,134 @@ export default function App() {
         }
       ]
     );
+  };
+
+
+  const confirmModelDownload = (candidateId: string): Promise<boolean> => new Promise(resolve => {
+    const inspected = inspectedCandidateCache.current.get(candidateId);
+    if (!inspected) {
+      Alert.alert("الفحص مطلوب", "لم يتم العثور على نتيجة فحص صالحة لهذا المورد. أعد البحث والفحص.");
+      resolve(false);
+      return;
+    }
+    const license = typeof inspected.metadata.license === "string"
+      ? inspected.metadata.license
+      : "غير معروف — تحقق من صفحة المصدر";
+    Alert.alert(
+      "موافقة صريحة على التنزيل",
+      `طلب النموذج تنزيل: ${inspected.metadata.displayName}\nالحجم الأقصى: ${formatBytes(inspected.binding.maxBytes)}\nالترخيص: ${license}\n\nلن يبدأ التنزيل إلا إذا وافقت الآن.`,
+      [
+        { text: "رفض", style: "cancel", onPress: () => resolve(false) },
+        { text: "أوافق على التنزيل", onPress: () => resolve(true) }
+      ],
+      { cancelable: false, onDismiss: () => resolve(false) }
+    );
+  });
+
+  const connectAIProvider = async () => {
+    if (connectingAI) return;
+    if (!initializedStorage?.localResourceAccessService || !downloadService) {
+      Alert.alert("التطبيق غير جاهز", "انتظر اكتمال تهيئة التخزين والتنزيل الآمن.");
+      return;
+    }
+    setConnectingAI(true);
+    setAiStatus("جارٍ إعداد الاتصال الآمن...");
+    try {
+      if (providerApiKey.trim()) {
+        await nativeProviderCredentialClient.store("openai", providerApiKey.trim());
+        setProviderApiKey("");
+      }
+      const configured = await nativeProviderCredentialClient.has("openai");
+      if (!configured) {
+        setAiStatus("أدخل مفتاح API لحفظه داخل Android Keystore.");
+        return;
+      }
+      const guard = createSafeUrlGuard({
+        resolveHost: async hostname => [...await nativeDnsResolver(hostname)]
+      });
+      const provider = createOpenAICompatibleProvider({
+        nativeHttpClient,
+        guard,
+        endpoint: "https://api.openai.com/v1/chat/completions",
+        credentialAlias: "openai",
+        model: aiModel.trim() || "gpt-4o-mini"
+      });
+      const handlers = createResourceToolHandlers({
+        searchCoordinator,
+        inspectCandidate: async (candidate, context) => {
+          const result = await imageInspector.inspect(candidate, context);
+          inspectedCandidateCache.current.set(candidate.id, result);
+          return result;
+        },
+        downloadResource: async (binding, metadata) => {
+          const result = await downloadService.download(binding, metadata);
+          await refreshLibrary();
+          return result;
+        },
+        localResourceAccessService: initializedStorage.localResourceAccessService
+      });
+      const dispatcher = createToolDispatcher({
+        handlers,
+        authorizeDownload: async ({ candidateId }) => confirmModelDownload(candidateId)
+      });
+      const runtime = createResourceAssistant({
+        provider,
+        dispatchTool: dispatcher,
+        toolDefinitions: RESOURCE_TOOL_DEFINITIONS
+      });
+      setResourceAssistant(runtime);
+      setProviderConfigured(true);
+      setChatMessages([]);
+      setAiStatus("تم إعداد مزود OpenAI. أرسل رسالة لاختبار النموذج والأدوات.");
+    } catch {
+      setAiStatus("تعذر إعداد الاتصال. تحقق من المفتاح وإعدادات الشبكة.");
+    } finally {
+      setConnectingAI(false);
+    }
+  };
+
+  const removeAIProviderCredential = async () => {
+    try {
+      await nativeProviderCredentialClient.delete("openai");
+      setProviderConfigured(false);
+      setResourceAssistant(null);
+      setChatMessages([]);
+      setAiStatus("تم حذف بيانات اعتماد المزود من التخزين الآمن.");
+    } catch {
+      setAiStatus("تعذر حذف بيانات اعتماد المزود.");
+    }
+  };
+
+  const sendAIMessage = async () => {
+    const message = chatInput.trim();
+    if (!resourceAssistant || !message || sendingAIMessage) return;
+    setChatInput("");
+    setSendingAIMessage(true);
+    setChatMessages(current => [...current, { role: "user", content: message }]);
+    setAiStatus("النموذج يعالج الطلب...");
+    try {
+      const result = await resourceAssistant.sendMessage(message, {
+        onToolEvent: event => setAiStatus(event.isError
+          ? `تعذر تنفيذ الأداة: ${event.name}`
+          : `تم تنفيذ الأداة: ${event.name}`)
+      });
+      const visible = result.history
+        .filter((item: Record<string, unknown>) =>
+          (item.role === "user" || item.role === "assistant") &&
+          typeof item.content === "string" && item.content.trim().length > 0
+        )
+        .map((item: Record<string, unknown>) => ({
+          role: item.role as "user" | "assistant",
+          content: item.content as string
+        }));
+      setChatMessages(visible.slice(-12));
+      setAiStatus(`اكتمل الرد. الأدوات المنفذة: ${result.toolCallsExecuted}`);
+    } catch {
+      setAiStatus("تعذر إكمال الطلب. تحقق من اتصال المزود أو ابدأ محادثة جديدة.");
+      setChatMessages(current => [...current, { role: "assistant", content: "تعذر إكمال الطلب. حاول مرة أخرى." }]);
+    } finally {
+      setSendingAIMessage(false);
+    }
   };
 
   const testLocalAccess = async (item: AvailableLibraryResourceRecord) => {
@@ -389,7 +538,7 @@ export default function App() {
           />
         )}
         <Text style={styles.description}>
-          البحث والتنزيل الآمن متاحان حاليًا للصور عبر Wikimedia Commons فقط. لم يتم تفعيل مزودات البحث الأخرى أو ربط نموذج ذكاء اصطناعي فعلي بعد.
+          البحث عن الموارد متاح حاليًا عبر Wikimedia Commons للصور فقط. يمكن ربط نموذج OpenAI الآن؛ وتظل موافقة التنزيل مطلوبة من واجهة التطبيق.
           لا تعرض المكتبة مسارات الملفات الداخلية، ولا يُنفذ الحذف إلا بعد تأكيد صريح والتحقق من هوية الملف.
         </Text>
         <View style={styles.indicator}>
