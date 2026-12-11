@@ -1,6 +1,7 @@
 import type { NativeSingleHopClient, NativeSingleHopRequest } from "./secure-http-transport.mjs";
 
 export interface ExpoSecureHttpModule {
+  resolveHost(hostname: string): Promise<readonly string[]>;
   executeOnce(request: NativeSingleHopRequest): Promise<{
     readonly status: number;
     readonly headers: Readonly<Record<string, string>>;
@@ -132,3 +133,8 @@ export type NativeResourceVerificationResponse =
       readonly validatedExtension: "glb" | "png" | "jpg" | "jpeg";
       readonly contentType: string;
     };
+
+
+export declare function createNativeDnsResolver(
+  nativeModule: ExpoSecureHttpModule
+): (hostname: string) => Promise<readonly string[]>;
