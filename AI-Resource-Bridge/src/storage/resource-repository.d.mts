@@ -26,7 +26,7 @@ export interface ResourceRepository {
     operationId: string; from: string; to: string;
     errorCode?: string | null; approvalConsumedAt?: number | null;
   }): Promise<{ readonly operationId: string; readonly state: string; readonly updatedAt: number }>;
-  prepareCommit(input: { operationId: string; resource: CommittingResourceInput }): Promise<{
+  prepareCommit(input: { operationId: string; stagingFileToken: string; resource: CommittingResourceInput }): Promise<{
     readonly operationId: string; readonly localResourceId: string;
     readonly state: "COMMITTING"; readonly relativePath: string;
   }>;
