@@ -28,7 +28,7 @@ test("assistant executes tool calls then sends tool results back before final an
         assert.deepEqual(assistantCallMessage.tool_calls[0], {
           id: "call-1",
           type: "function",
-          function: { name: "search_resources", arguments: "{\\"description\\":\\"chair\\"}" }
+          function: { name: "search_resources", arguments: JSON.stringify({ description: "chair" }) }
         });
         assert.match(input.messages.at(-1).content, /candidates/);
         return { message: "Found two candidates.", toolCalls: [] };
