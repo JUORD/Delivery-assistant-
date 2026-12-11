@@ -100,8 +100,12 @@ export function createResourceRepository({ database, now = () => Date.now() } = 
       return Object.freeze({ operationId, state: to, updatedAt: timestamp });
     },
 
-    async prepareCommit({ operationId, resource }) {
+    async prepareCommit({ operationId, stagingFileToken, resource }) {
       if (!OPERATION_ID.test(operationId ?? "")) throw new TypeError("Operation ID format is invalid.");
+      if (typeof stagingFileToken !== "string" ||
+          !/^resource-[A-Za-z0-9_-]{3,80}\\.part$/.test(stagingFileToken)) {
+        throw new TypeError("Staging file token is invalid.");
+      }
       const localResourceId = requiredString(resource?.localResourceId, "Local resource ID", 80);
       if (!RESOURCE_ID.test(localResourceId)) throw new TypeError("Local resource ID format is invalid.");
       const candidateId = requiredString(resource?.candidateId, "Candidate ID", 128);
@@ -158,10 +162,10 @@ export function createResourceRepository({ database, now = () => Date.now() } = 
         );
         const updated = await tx.runAsync(
           `UPDATE download_operations
-           SET state = 'COMMITTING', local_resource_id = ?, updated_at = ?
+           SET state = 'COMMITTING', local_resource_id = ?, staging_file_token = ?, updated_at = ?
            WHERE operation_id = ? AND candidate_id = ? AND expected_extension = ?
              AND max_bytes >= ? AND state = 'VERIFYING'`,
-          localResourceId, timestamp, operationId, candidateId, extension, resource.byteSize
+          localResourceId, stagingFileToken, timestamp, operationId, candidateId, extension, resource.byteSize
         );
         assertChanges(updated, "Operation is not ready to commit or resource binding does not match.");
       });
@@ -182,7 +186,7 @@ export function createResourceRepository({ database, now = () => Date.now() } = 
         );
         assertChanges(resourceUpdate, "Resource is not in COMMITTING state.");
         const operationUpdate = await tx.runAsync(
-          `UPDATE download_operations SET state = 'COMPLETED', updated_at = ?
+          `UPDATE download_operations SET state = 'COMPLETED', staging_file_token = NULL, updated_at = ?
            WHERE operation_id = ? AND local_resource_id = ? AND state = 'COMMITTING'`,
           timestamp, operationId, localResourceId
         );
@@ -207,7 +211,7 @@ export function createResourceRepository({ database, now = () => Date.now() } = 
     async listRecoverableCommits() {
       const rows = await database.getAllAsync(
         `SELECT r.local_resource_id, r.relative_path, r.byte_size, r.sha256,
-                o.operation_id, o.candidate_id, o.updated_at
+                o.operation_id, o.candidate_id, o.staging_file_token, o.updated_at
          FROM resources r
          INNER JOIN download_operations o
            ON o.local_resource_id = r.local_resource_id
