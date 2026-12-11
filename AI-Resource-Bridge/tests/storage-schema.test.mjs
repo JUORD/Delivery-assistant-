@@ -34,6 +34,7 @@ test("schema defines private resource metadata, lifecycle constraints, and no ap
   assert.match(RESOURCE_STORAGE_SCHEMA_SQL, /state IN \('STAGING'.*'AVAILABLE'.*'QUARANTINED'/);
   assert.match(RESOURCE_STORAGE_SCHEMA_SQL, /state IN \('AWAITING_APPROVAL'.*'COMPLETED'.*'CANCELLED'/);
   assert.match(RESOURCE_STORAGE_SCHEMA_SQL, /relative_path TEXT NOT NULL UNIQUE/);
+  assert.match(RESOURCE_STORAGE_SCHEMA_SQL, /staging_file_token TEXT/);
   assert.match(RESOURCE_STORAGE_SCHEMA_SQL, /sha256 TEXT NOT NULL CHECK/);
   assert.doesNotMatch(RESOURCE_STORAGE_SCHEMA_SQL, /approval_token|access_token|cookie|authorization/i);
 });
