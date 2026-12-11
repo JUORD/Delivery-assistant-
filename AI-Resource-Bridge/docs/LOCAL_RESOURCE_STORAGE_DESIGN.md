@@ -2,7 +2,7 @@
 
 ## Status
 
-Partially implemented foundation. Expo SDK 58 compatible `expo-sqlite` and `expo-file-system` dependencies, the version-1 migration, a typed SQLite repository, an approval-to-promotion coordinator, and Android app-private atomic promotion are implemented. A recovery service now replays `COMMITTING` rows, and native promotion is idempotent when the rename completed but the SQLite `AVAILABLE` transaction did not. The Android app startup now runs the schema migration and recovery pass before reporting local storage ready. Verified lookup also checks file containment, signature, size, and SHA-256, and moves missing/corrupt rows out of `AVAILABLE`. Quotas, bounded cleanup, deletion reconciliation, and a consumer-safe content handle remain outstanding. Do not treat this foundation as a production-complete local-resource library.
+Partially implemented foundation. Expo SDK 58 compatible `expo-sqlite` and `expo-file-system` dependencies, the version-1 migration, a typed SQLite repository, an approval-to-promotion coordinator, and Android app-private atomic promotion are implemented. A recovery service now replays `COMMITTING` rows, and native promotion is idempotent when the rename completed but the SQLite `AVAILABLE` transaction did not. The Android app startup now runs the schema migration and recovery pass before reporting local storage ready. Verified lookup also checks file containment, signature, size, and SHA-256, and moves missing/corrupt rows out of `AVAILABLE`. SQLite quota reservations are now initialized at startup, reserved before the approved download, committed after the resource becomes `AVAILABLE`, and reconciled after startup recovery. Bounded file deletion, interrupted-operation reservation cleanup, deletion reconciliation, and a consumer-safe content handle remain outstanding. Do not treat this foundation as a production-complete local-resource library.
 
 ## Goals
 
@@ -87,7 +87,7 @@ If the process stops between steps 6 and 8, `createLocalResourceRecoveryService`
 
 ## Cleanup and quotas
 
-- Enforce a total app-private storage quota and per-download size limit before and during streaming.
+- Enforce a total app-private storage quota with SQLite reservations before download, plus the native per-download size limit during streaming. The current reservation ledger is application quota accounting, not device free-space measurement.
 - Expire stale staging files and terminal operation records using explicit retention windows.
 - Never delete an `AVAILABLE` file as ordinary staging cleanup.
 - For deletion, mark `DELETE_PENDING`, delete the file, then delete/update the metadata row. Reconcile interrupted deletions on startup.
@@ -117,7 +117,7 @@ If the process stops between steps 6 and 8, `createLocalResourceRecoveryService`
 - File corruption, size mismatch, and SHA mismatch quarantine the file.
 - Disk full, permission denial, cancellation, and app termination clean up safely.
 - SQLite transaction failures before and after rename recover without false availability.
-- Quota enforcement under concurrent downloads.
+- Quota enforcement under concurrent downloads, reservation release on pre-commit failure, and startup reconciliation after a crash between `AVAILABLE` and quota commit.
 - Deletion interruption and cleanup idempotency.
 
 ## Implementation sequence
@@ -128,7 +128,7 @@ If the process stops between steps 6 and 8, `createLocalResourceRecoveryService`
 4. [Partially complete] Native streaming writes into a controlled staging directory and returns opaque staging tokens; a native promotion method now moves validated files into the private resources directory.
 5. [Partially complete] Implement the recoverable promotion state machine and idempotent recovery for the rename/SQLite gap.
 6. [Partially complete] Connect the trusted approval callback to the gate, consume immediately before download, and coordinate download/verification/promotion/AVAILABLE transitions.
-7. [Implemented] Invoke schema migration and recovery automatically during app startup. Quotas, bounded cleanup, and deletion reconciliation remain.
+7. [Partially complete] Invoke schema migration, quota ledger initialization, resource recovery, and quota reconciliation automatically during app startup. Bounded deletion and deletion reconciliation remain.
 8. Add Android device tests for process death, disk errors, rename behavior, and concurrent downloads.
 
 ## Security boundary
