@@ -2,7 +2,7 @@
 
 ## Status
 
-Partially implemented foundation. Expo SDK 58 compatible `expo-sqlite` and `expo-file-system` dependencies, the version-1 migration, a typed SQLite repository, an approval-to-promotion coordinator, and Android app-private atomic promotion are implemented. A recovery service now replays `COMMITTING` rows, and native promotion is idempotent when the rename completed but the SQLite `AVAILABLE` transaction did not. The Android app startup now runs the schema migration and recovery pass before reporting local storage ready. Verified lookup also checks file containment, signature, size, and SHA-256, and moves missing/corrupt rows out of `AVAILABLE`. SQLite quota reservations are now initialized at startup, reserved before the approved download, committed after the resource becomes `AVAILABLE`, and reconciled after startup recovery. Bounded file deletion, interrupted-operation reservation cleanup, deletion reconciliation, and a consumer-safe content handle remain outstanding. Do not treat this foundation as a production-complete local-resource library.
+Partially implemented foundation. Expo SDK 58 compatible `expo-sqlite` and `expo-file-system` dependencies, the version-1 migration, a typed SQLite repository, an approval-to-promotion coordinator, and Android app-private atomic promotion are implemented. A recovery service now replays `COMMITTING` rows, and native promotion is idempotent when the rename completed but the SQLite `AVAILABLE` transaction did not. The Android app startup now runs the schema migration and recovery pass before reporting local storage ready. Verified lookup also checks file containment, signature, size, and SHA-256, and moves missing/corrupt rows out of `AVAILABLE`. SQLite quota reservations are now initialized at startup, reserved before the approved download, committed after the resource becomes `AVAILABLE`, and reconciled after startup recovery. Bounded staging-file deletion and stale pre-commit operation recovery are now implemented: startup protects active/COMMITTING tokens, fails pre-commit operations older than seven days, and deletes only old regular staging files through the native token-validated API. Deletion reconciliation for committed resources and a consumer-safe content handle remain outstanding. Do not treat this foundation as a production-complete local-resource library.
 
 ## Goals
 
@@ -88,7 +88,7 @@ If the process stops between steps 6 and 8, `createLocalResourceRecoveryService`
 ## Cleanup and quotas
 
 - Enforce a total app-private storage quota with SQLite reservations before download, plus the native per-download size limit during streaming. The current reservation ledger is application quota accounting, not device free-space measurement.
-- Expire stale staging files and terminal operation records using explicit retention windows.
+- Expire stale pre-commit operations after seven days and delete old regular staging files using a bounded native listing/deletion API. COMMITTING tokens are protected for recovery.
 - Never delete an `AVAILABLE` file as ordinary staging cleanup.
 - For deletion, mark `DELETE_PENDING`, delete the file, then delete/update the metadata row. Reconcile interrupted deletions on startup.
 - Keep cleanup bounded per launch so a large stale directory cannot block app startup.
@@ -111,6 +111,8 @@ If the process stops between steps 6 and 8, `createLocalResourceRecoveryService`
 - Successful stream → validation → promotion → SQLite `AVAILABLE`.
 - Process interruption at every state transition and deterministic startup recovery.
 - Staging cleanup never removes committed resources.
+- Native staging listing excludes symlinks/path escapes, returns metadata only, and caps each inventory at 4096 entries; deletion revalidates the opaque token and canonical path.
+- Startup order: recover COMMITTING rows → fail stale AWAITING_APPROVAL/DOWNLOADING/VERIFYING operations → bounded staging cleanup → quota reservation reconciliation.
 - No partial file is returned by local lookup.
 - Duplicate names and concurrent downloads receive unique local IDs and filenames.
 - Path traversal, absolute path, symlink, and canonical-path escape attempts are rejected.
