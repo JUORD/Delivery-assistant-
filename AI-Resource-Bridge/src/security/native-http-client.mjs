@@ -151,7 +151,6 @@ export function createNativeApprovalTokenFactory(nativeModule) {
 
 
 const LOCAL_RESOURCE_ID = /^local-[A-Za-z0-9_-]{16,64}$/;
-const RELATIVE_RESOURCE_PATH = /^resources\\/[A-Za-z0-9_-]{16,64}\\.(?:glb|png|jpg|jpeg)$/;
 const RESOURCE_MIME_TYPES = Object.freeze({
   glb: new Set(["model/gltf-binary"]),
   png: new Set(["image/png"]),
