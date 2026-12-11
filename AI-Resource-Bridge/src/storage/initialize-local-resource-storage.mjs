@@ -33,18 +33,12 @@ export async function initializeLocalResourceStorage({ database, storageClient }
     typeof storageClient.verifyCommittedResource === "function" &&
     typeof storageClient.createResourceAccessGrant === "function" &&
     typeof storageClient.readResourceChunk === "function" &&
-    typeof storageClient.revokeResourceAccessGrant === "function"
+    typeof storageClient.revokeResourceAccessGrant === "function" &&
+    typeof storageClient.createLocalHandleId === "function"
       ? createLocalResourceAccessService({
           lookupService: createLocalResourceLookupService({ repository, storageClient }),
           storageClient,
-          handleIdFactory: () => {
-            const bytes = new Uint8Array(24);
-            globalThis.crypto?.getRandomValues?.(bytes);
-            if (bytes.every(byte => byte === 0)) {
-              throw new Error("Secure handle ID generation is unavailable.");
-            }
-            return "handle-" + Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
-          }
+          handleIdFactory: () => storageClient.createLocalHandleId()
         })
       : null;
   const deletionRecovery = deletionService
