@@ -1,0 +1,134 @@
+# Local Resource Storage and Atomic Promotion Design
+
+## Status
+
+Design only. This document does not claim that SQLite persistence or final-file promotion has been implemented. It defines the contract to implement after the stacked native-download and approval changes are integrated.
+
+## Goals
+
+- Keep downloaded bytes in app-private storage.
+- Never expose a partial download as an available resource.
+- Make metadata and file state recoverable after process death.
+- Bind every committed resource to its inspected source and user-approved download parameters.
+- Keep model-visible identifiers opaque and avoid exposing local filesystem paths.
+
+## Storage layout
+
+Use an app-private directory with separate staging and committed areas:
+
+- `cache/resource-downloads/staging/`: temporary in-progress files; never returned by `get_local_resource`.
+- `files/resources/`: committed files; only files with a matching `AVAILABLE` database row are visible.
+- `files/resources/.quarantine/`: files whose metadata, signature, or integrity state is uncertain.
+
+Generate filenames from an application-owned random local resource ID, not from remote filenames or URL paths. Keep the original display name only as sanitized metadata. Do not use external/shared storage for this pipeline.
+
+## SQLite metadata model
+
+Use `expo-sqlite` when implementation begins. Enable foreign keys and use parameterized statements. Suggested tables:
+
+### `resources`
+
+- `local_resource_id TEXT PRIMARY KEY` — opaque app-generated ID.
+- `candidate_id TEXT NOT NULL`
+- `source_id TEXT NOT NULL`
+- `source_url TEXT NOT NULL` — exact inspected URL; restrict access to trusted app code.
+- `display_name TEXT NOT NULL`
+- `media_type TEXT NOT NULL`
+- `extension TEXT NOT NULL CHECK(extension IN ('glb','png','jpg','jpeg'))`
+- `byte_size INTEGER NOT NULL CHECK(byte_size > 0)`
+- `sha256 TEXT NOT NULL`
+- `relative_path TEXT NOT NULL UNIQUE` — app-relative path, never an arbitrary absolute path.
+- `state TEXT NOT NULL CHECK(state IN ('STAGING','VERIFYING','COMMITTING','AVAILABLE','MISSING','QUARANTINED','DELETE_PENDING'))`
+- `created_at INTEGER NOT NULL`
+- `updated_at INTEGER NOT NULL`
+- `verified_at INTEGER`
+- `last_error_code TEXT`
+
+### `download_operations`
+
+- `operation_id TEXT PRIMARY KEY`
+- `candidate_id TEXT NOT NULL`
+- `local_resource_id TEXT`
+- `state TEXT NOT NULL CHECK(state IN ('AWAITING_APPROVAL','DOWNLOADING','VERIFYING','COMMITTING','COMPLETED','FAILED','CANCELLED'))`
+- `expected_extension TEXT NOT NULL`
+- `max_bytes INTEGER NOT NULL`
+- `approval_consumed_at INTEGER`
+- `created_at INTEGER NOT NULL`
+- `updated_at INTEGER NOT NULL`
+- `error_code TEXT`
+
+Store no approval token in SQLite. Approval is ephemeral, in-memory, one-time state. Never store auth headers, cookies, provider credentials, or secrets in these tables.
+
+## Atomic promotion protocol
+
+Filesystem operations and SQLite transactions cannot form one cross-system atomic transaction. Use a recoverable state machine instead:
+
+1. Create a `download_operations` row in `AWAITING_APPROVAL`.
+2. Obtain explicit user approval and consume the one-time approval token immediately before starting the native download.
+3. Insert/update operation state to `DOWNLOADING`; stream bytes to a uniquely named staging file.
+4. On completion, move to `VERIFYING`; validate response metadata, extension, file signature, byte count, and streaming SHA-256.
+5. Flush and close the staging file. Ensure it resides on the same filesystem/volume as the committed directory.
+6. In a short SQLite transaction, create the resource row in `COMMITTING` with its generated local ID and intended relative path; set operation to `COMMITTING`.
+7. Atomically rename/move the verified staging file to its final unique path. Never overwrite an existing file.
+8. In a second SQLite transaction, mark resource `AVAILABLE` and operation `COMPLETED`.
+9. Only `AVAILABLE` rows whose committed file exists and whose relative path resolves within the app-private resource directory may be returned by `get_local_resource`.
+
+If the process stops between steps 6 and 8, recovery sees `COMMITTING` and checks the expected final path and file integrity. If the valid final file exists, finish the metadata transition to `AVAILABLE`; if only staging exists, safely resume or remove it according to policy; if neither exists or validation fails, mark the operation `FAILED` and the resource `QUARANTINED`/remove its incomplete row. Never infer availability from file existence alone.
+
+## Path and file integrity rules
+
+- Resolve only application-generated relative paths beneath the designated resource directory.
+- Reject path separators, `..`, absolute paths, symlinks, and unexpected canonical paths in any externally influenced filename.
+- Generate opaque filenames; do not trust a remote `Content-Disposition` filename as a path.
+- Use same-volume atomic rename semantics. If the platform cannot guarantee atomic promotion, do not silently fall back to copy-and-delete while claiming atomicity; implement a verified copy protocol with an explicit non-atomic state instead.
+- Recompute SHA-256 during recovery before promoting a `COMMITTING` file to `AVAILABLE`.
+- The current GLB/PNG/JPEG checks are shallow format identification, not full decoding or sandboxed parsing.
+
+## Cleanup and quotas
+
+- Enforce a total app-private storage quota and per-download size limit before and during streaming.
+- Expire stale staging files and terminal operation records using explicit retention windows.
+- Never delete an `AVAILABLE` file as ordinary staging cleanup.
+- For deletion, mark `DELETE_PENDING`, delete the file, then delete/update the metadata row. Reconcile interrupted deletions on startup.
+- Keep cleanup bounded per launch so a large stale directory cannot block app startup.
+- Record sanitized error codes only; never persist raw exception messages, remote response bodies, or secrets.
+
+## Query contract
+
+`get_local_resource(localResourceId)` must:
+
+1. Validate the opaque local ID.
+2. Query only a row in `AVAILABLE`.
+3. Resolve the relative path under the app-private root and verify containment.
+4. Confirm the file exists and has the recorded size.
+5. Optionally verify SHA-256 according to the integrity policy.
+6. Return structured metadata and an app-owned content handle/URI; never expose arbitrary filesystem paths to the model.
+
+## Required tests before production
+
+- Successful stream → validation → promotion → SQLite `AVAILABLE`.
+- Process interruption at every state transition and deterministic startup recovery.
+- Staging cleanup never removes committed resources.
+- No partial file is returned by local lookup.
+- Duplicate names and concurrent downloads receive unique local IDs and filenames.
+- Path traversal, absolute path, symlink, and canonical-path escape attempts are rejected.
+- File corruption, size mismatch, and SHA mismatch quarantine the file.
+- Disk full, permission denial, cancellation, and app termination clean up safely.
+- SQLite transaction failures before and after rename recover without false availability.
+- Quota enforcement under concurrent downloads.
+- Deletion interruption and cleanup idempotency.
+
+## Implementation sequence
+
+1. Add and pin `expo-sqlite` compatible with the project's Expo SDK.
+2. Add schema migrations and typed repository methods.
+3. Implement an app-private storage adapter and safe path resolver.
+4. Extend native streaming to write into a controlled staging directory and return opaque staging tokens, not arbitrary paths.
+5. Implement the recoverable promotion state machine.
+6. Connect the trusted UI approval callback to the approval gate and consume immediately before download.
+7. Implement startup reconciliation, quotas, cleanup, and deletion.
+8. Add Android device tests for process death, disk errors, rename behavior, and concurrent downloads.
+
+## Security boundary
+
+A database row is not proof that a file is safe, and a file on disk is not proof that it is approved or complete. Availability requires both a valid committed file and a matching `AVAILABLE` record. Parsing/importing 3D assets remains a separate sandboxed subsystem and is outside this storage design.
