@@ -115,3 +115,46 @@ class SecureResourceStorageTest {
     assertFalse(File(resources, "local-abcdefghijklmnop.png").exists())
   }
 }
+
+  @Test
+  fun retriesPromotionIdempotentlyAfterRenameBeforeDatabaseCompletion() {
+    val (storage, staging, resources) = harness()
+    val temp = writeTemp(staging)
+    val args = arrayOf(
+      temp.name, "local-abcdefghijklmnop", "png", "image/png",
+      pngBytes.size.toLong(), 1024L, sha256(pngBytes)
+    )
+
+    val first = storage.promote(
+      args[0] as String, args[1] as String, args[2] as String, args[3] as String,
+      args[4] as Long, args[5] as Long, args[6] as String
+    )
+    val retry = storage.promote(
+      args[0] as String, args[1] as String, args[2] as String, args[3] as String,
+      args[4] as Long, args[5] as Long, args[6] as String
+    )
+
+    assertEquals(first, retry)
+    assertFalse(temp.exists())
+    assertTrue(File(resources, "local-abcdefghijklmnop.png").isFile)
+  }
+
+  @Test
+  fun refusesToTreatCorruptedExistingFinalFileAsRecovered() {
+    val (storage, staging, resources) = harness()
+    val temp = writeTemp(staging)
+    storage.promote(
+      temp.name, "local-abcdefghijklmnop", "png", "image/png",
+      pngBytes.size.toLong(), 1024, sha256(pngBytes)
+    )
+    val finalFile = File(resources, "local-abcdefghijklmnop.png")
+    finalFile.writeText("corrupted")
+
+    assertThrows(IOException::class.java) {
+      storage.promote(
+        temp.name, "local-abcdefghijklmnop", "png", "image/png",
+        pngBytes.size.toLong(), 1024, sha256(pngBytes)
+      )
+    }
+    assertEquals("corrupted", finalFile.readText())
+  }
