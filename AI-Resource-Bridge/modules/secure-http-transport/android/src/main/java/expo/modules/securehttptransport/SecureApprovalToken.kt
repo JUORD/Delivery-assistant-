@@ -1,6 +1,6 @@
 package expo.modules.securehttptransport
 
-import java.util.Base64
+import okio.ByteString
 import java.security.SecureRandom
 
 /**
@@ -14,6 +14,6 @@ internal object SecureApprovalToken {
   fun generate(): String {
     val bytes = ByteArray(32)
     secureRandom.nextBytes(bytes)
-    return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
+    return ByteString.of(*bytes).base64().replace('+', '-').replace('/', '_').trimEnd('=')
   }
 }
