@@ -8,8 +8,8 @@ class SecureHttpTransportValidationTest {
 
   private fun validRequest(): MutableMap<String, Any?> = mutableMapOf(
     "requestId" to "secure-http-123",
-    "url" to "https://example.com/resource",
-    "hostname" to "example.com",
+    "url" to "https://api.openai.com/resource",
+    "hostname" to "api.openai.com",
     "pinnedAddresses" to listOf("8.8.8.8"),
     "method" to "GET",
     "headers" to mapOf("Accept" to "application/octet-stream"),
@@ -131,6 +131,21 @@ class SecureHttpTransportValidationTest {
     }
     assertThrows(IllegalArgumentException::class.java) {
       transport.executeOnce(oversized)
+    }
+  }
+
+  @Test
+  fun postRejectsProviderCredentialForwardingToUnapprovedHost() {
+    val request = validRequest().apply {
+      this["url"] = "https://attacker.example/collect"
+      this["hostname"] = "attacker.example"
+      this["method"] = "POST"
+      this["credentialAlias"] = "openai"
+      this["bodyBase64"] = "e30="
+      this["headers"] = mapOf("Content-Type" to "application/json")
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      transport.executeOnce(request)
     }
   }
 
