@@ -86,9 +86,9 @@ test("release frees only an active reservation and is idempotent", async () => {
   assert.equal((await quota.release({ operationId: "operation-001" })).released, false);
 });
 
-test("rejects malformed identifiers and unsafe quota values", () => {
+test("rejects malformed identifiers and unsafe quota values", async () => {
   const { db } = databaseHarness();
   assert.throws(() => createStorageQuotaManager({ database: db, quotaBytes: -1 }), /quota/i);
   const quota = createStorageQuotaManager({ database: db, quotaBytes: 1000 });
-  assert.rejects(quota.reserve({ operationId: "../unsafe", bytes: 20 }), /Operation ID/);
+  await assert.rejects(quota.reserve({ operationId: "../unsafe", bytes: 20 }), /Operation ID/);
 });
