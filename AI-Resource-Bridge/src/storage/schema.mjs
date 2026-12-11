@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS download_operations (
   operation_id TEXT PRIMARY KEY NOT NULL,
   candidate_id TEXT NOT NULL,
   local_resource_id TEXT,
+  staging_file_token TEXT,
   state TEXT NOT NULL CHECK (state IN ('AWAITING_APPROVAL', 'DOWNLOADING', 'VERIFYING', 'COMMITTING', 'COMPLETED', 'FAILED', 'CANCELLED')),
   expected_extension TEXT NOT NULL CHECK (expected_extension IN ('glb', 'png', 'jpg', 'jpeg')),
   max_bytes INTEGER NOT NULL CHECK (max_bytes > 0 AND max_bytes <= 52428800),
@@ -41,6 +42,9 @@ CREATE INDEX IF NOT EXISTS idx_download_operations_state_updated
 
 CREATE INDEX IF NOT EXISTS idx_download_operations_candidate
   ON download_operations(candidate_id, created_at);
+
+CREATE INDEX IF NOT EXISTS idx_download_operations_staging_token
+  ON download_operations(staging_file_token);
 `;
 
 /**
