@@ -109,6 +109,13 @@ const styles = StyleSheet.create({
     marginTop: 9,
     textAlign: "right"
   },
+  maintenance: {
+    color: "#a8c2d8",
+    fontSize: 12,
+    lineHeight: 20,
+    marginTop: 8,
+    textAlign: "right"
+  },
   description: {
     color: "#bdc8d5",
     fontSize: 14,
