@@ -10,7 +10,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.Locale
-import okio.decodeBase64
+import android.util.Base64
 import java.util.concurrent.TimeUnit
 
 /**
@@ -268,7 +268,7 @@ internal class SecureHttpTransport(
         encoded.matches(Regex("^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$"))) {
         "POST request body exceeds the allowed limit."
       }
-      val decoded = encoded.decodeBase64()?.toByteArray()
+      val decoded = Base64.decode(encoded, Base64.DEFAULT)
         ?: throw IllegalArgumentException("POST request body encoding is invalid.")
       require(decoded.isNotEmpty() && decoded.size <= MAX_POST_BODY_BYTES) {
         "POST request body exceeds the allowed limit."
