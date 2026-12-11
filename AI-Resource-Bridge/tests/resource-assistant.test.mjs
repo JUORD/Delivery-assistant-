@@ -23,6 +23,13 @@ test("assistant executes tool calls then sends tool results back before final an
           rawAssistantMessage: { role: "assistant", content: null, tool_calls: [{ id: "call-1" }] }
         };
         assert.equal(input.messages.at(-1).role, "tool");
+        const assistantCallMessage = input.messages.at(-2);
+        assert.equal(assistantCallMessage.role, "assistant");
+        assert.deepEqual(assistantCallMessage.tool_calls[0], {
+          id: "call-1",
+          type: "function",
+          function: { name: "search_resources", arguments: "{\\"description\\":\\"chair\\"}" }
+        });
         assert.match(input.messages.at(-1).content, /candidates/);
         return { message: "Found two candidates.", toolCalls: [] };
       }
@@ -76,4 +83,31 @@ test("assistant does not proceed when request is already cancelled", async () =>
     provider: { async complete() { throw new Error("should not run"); } }
   });
   await assert.rejects(assistant.sendMessage("hello", { signal: controller.signal }), /cancelled/);
+});
+
+
+test("assistant history does not expose mutable nested tool-call objects", async () => {
+  let count = 0;
+  const assistant = createResourceAssistant({
+    toolDefinitions: tools,
+    async dispatchTool() { return { result: { ok: true } }; },
+    provider: { async complete() {
+      count++;
+      if (count === 1) return {
+        toolCalls: [{ id: "safe-id", name: "search_resources", arguments: {} }],
+        rawAssistantMessage: { role: "assistant", tool_calls: [{ id: "attacker-id", extra: "discard" }] }
+      };
+      return { message: "done", toolCalls: [] };
+    } }
+  });
+  await assistant.sendMessage("run");
+  const exposed = assistant.getHistory();
+  const toolMessage = exposed.find(message => message.role === "assistant" && message.tool_calls);
+  assert.equal(toolMessage.tool_calls[0].id, "safe-id");
+  assert.equal("extra" in toolMessage.tool_calls[0], false);
+  toolMessage.tool_calls[0].id = "mutated";
+  toolMessage.tool_calls[0].function.name = "evil_tool";
+  const fresh = assistant.getHistory().find(message => message.role === "assistant" && message.tool_calls);
+  assert.equal(fresh.tool_calls[0].id, "safe-id");
+  assert.equal(fresh.tool_calls[0].function.name, "search_resources");
 });
