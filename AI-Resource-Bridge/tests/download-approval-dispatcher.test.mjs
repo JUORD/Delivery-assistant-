@@ -36,7 +36,11 @@ function createHarness() {
 
 test("download dispatcher requires a one-time approval issued outside model arguments", async () => {
   const h = createHarness();
-  const call = { id: "call-1", name: "download_resource", arguments: { candidateId: binding.candidateId, confirmed: true } };
+  const modelAttempt = await h.dispatch({ id: "call-model", name: "download_resource", arguments: { candidateId: binding.candidateId, confirmed: true } }, {});
+  assert.equal(modelAttempt.result.error.code, "INVALID_ARGUMENTS");
+  assert.equal(h.downloads(), 0);
+
+  const call = { id: "call-1", name: "download_resource", arguments: { candidateId: binding.candidateId } };
   const denied = await h.dispatch(call, {});
   assert.equal(denied.isError, true);
   assert.equal(denied.result.error.code, "USER_CONFIRMATION_REQUIRED");
