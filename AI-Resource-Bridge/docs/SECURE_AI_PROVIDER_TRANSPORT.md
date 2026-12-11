@@ -24,7 +24,7 @@ The existing single-hop transport now permits bounded JSON POST requests in addi
 - POST bodies are Base64-encoded at the bridge boundary and limited to 1 MiB.
 - Responses are limited to 2 MiB.
 - Only JSON content type and Accept headers are accepted from JavaScript.
-- Authorization is not caller-controlled; native code creates it from a validated provider alias.
+- Authorization is not caller-controlled; native code creates it from a validated provider alias. The native transport independently binds the `openai` credential alias to the exact `api.openai.com` hostname, preventing JavaScript from forwarding the saved OpenAI key to an arbitrary HTTPS host.
 - The API key never appears in the JavaScript request object.
 
 The transport still uses the same SafeUrlGuard and native OkHttp execution path used by resource discovery.
