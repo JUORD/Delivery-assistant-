@@ -70,7 +70,7 @@ export function createLocalResourceAccessService({
         contentType: resource.contentType,
         expectedByteCount: resource.byteSize,
         expectedSha256: resource.sha256,
-        requestedTtlMs: 60_000
+        requestedTtlMs: MAX_TTL_MS
       });
       if (!grant || !ACCESS_TOKEN.test(grant.accessToken ?? "") ||
           !Number.isSafeInteger(grant.expiresAt) ||
