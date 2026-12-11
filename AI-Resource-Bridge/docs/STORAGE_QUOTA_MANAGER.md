@@ -35,4 +35,4 @@ This change introduces a SQLite-backed reservation ledger. It does not silently 
 - If the app stops after `AVAILABLE` but before quota commit, startup reconciliation commits the reservation. Failed/cancelled operations release their reservations. In-flight operations are deliberately left reserved.
 - If the quota ledger commit fails after a resource is already `AVAILABLE`, the service returns the usable resource with `quotaReconciliationPending: true`; it does not delete or misreport the committed file.
 
-This is application-quota accounting, not a measurement of device free space. In-flight interrupted operations may retain reservations until a later operation-state recovery policy is implemented.
+This is application-quota accounting, not a measurement of device free space. In-flight interrupted operations in AWAITING_APPROVAL, DOWNLOADING, or VERIFYING are now marked FAILED after seven days during startup; quota reconciliation then releases their reservations. COMMITTING remains excluded from stale expiry and is recovered first.
