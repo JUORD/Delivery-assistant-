@@ -122,3 +122,28 @@ test("requires valid opaque identifiers", async () => {
     expectedExtension: "glb", maxBytes: 1024
   }), /ID format is invalid/);
 });
+
+test("requires a consumed approval timestamp before entering DOWNLOADING", async () => {
+  const h = harness();
+  await assert.rejects(h.repository.transitionOperation({
+    operationId, from: "AWAITING_APPROVAL", to: "DOWNLOADING"
+  }), /consumed user approval timestamp/);
+  const result = await h.repository.transitionOperation({
+    operationId, from: "AWAITING_APPROVAL", to: "DOWNLOADING", approvalConsumedAt: 999
+  });
+  assert.equal(result.state, "DOWNLOADING");
+});
+
+test("rejects unsafe display names, mismatched MIME, and non-HTTPS provenance", async () => {
+  const h = harness();
+  await assert.rejects(h.repository.prepareCommit({
+    operationId, resource: { ...resource, displayName: "../model.glb" }
+  }), /unsafe characters/);
+  await assert.rejects(h.repository.prepareCommit({
+    operationId, resource: { ...resource, mediaType: "image/png" }
+  }), /does not match its extension/);
+  await assert.rejects(h.repository.prepareCommit({
+    operationId, resource: { ...resource, sourceUrl: "http://cdn.example/model.glb" }
+  }), /secure provenance policy/);
+  assert.equal(h.calls.length, 0);
+});
