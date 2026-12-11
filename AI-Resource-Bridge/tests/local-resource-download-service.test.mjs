@@ -183,3 +183,31 @@ test("returns an available resource and marks quota reconciliation pending if le
   assert.equal(h.events.at(-1), "quota:commit");
   assert.equal(h.cleaned.length, 0);
 });
+
+
+test("fails before approval and native download when the quota reservation is denied", async () => {
+  const transitions = [];
+  let executorCalls = 0;
+  const service = createLocalResourceDownloadService({
+    repository: {
+      async createOperation() {},
+      async transitionOperation(input) { transitions.push(input); },
+      async prepareCommit() {},
+      async markAvailable() {}
+    },
+    executor: { async approveAndDownload() { executorCalls += 1; } },
+    storageClient: { async promoteTempFile() {} },
+    cleanupTempFile: async () => {},
+    quotaManager: {
+      async reserve() { throw new Error("Insufficient local storage quota."); },
+      async commit() {},
+      async release() {}
+    },
+    idFactory: kind => kind === "operation"
+      ? "op-0000000000000001" : "local-0000000000000002"
+  });
+  await assert.rejects(service.download(binding, metadata), /Insufficient local storage quota/);
+  assert.equal(executorCalls, 0);
+  assert.equal(transitions.at(-1).from, "AWAITING_APPROVAL");
+  assert.equal(transitions.at(-1).to, "FAILED");
+});
