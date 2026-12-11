@@ -169,11 +169,18 @@ export default function App() {
     try {
       const result = await imageInspector.inspect(candidate);
       inspectedCandidateCache.current.set(candidate.id, result);
+      setInspectionBindings(current => ({ ...current, [candidate.id]: result }));
       setInspectionResults(current => ({
         ...current,
         [candidate.id]: `اجتاز الفحص: ${result.summary.contentType} · ${formatBytes(result.summary.byteSize)} · ${result.binding.expectedExtension.toUpperCase()}`
       }));
     } catch {
+      inspectedCandidateCache.current.delete(candidate.id);
+      setInspectionBindings(current => {
+        const next = { ...current };
+        delete next[candidate.id];
+        return next;
+      });
       setInspectionResults(current => ({ ...current, [candidate.id]: "فشل الفحص؛ لم يُسمح بالتنزيل." }));
     } finally {
       setInspectingId(null);
