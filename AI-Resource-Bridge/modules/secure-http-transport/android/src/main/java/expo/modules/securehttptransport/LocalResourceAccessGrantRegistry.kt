@@ -7,7 +7,6 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.io.IOException
 import java.security.SecureRandom
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Process-local, short-lived, read-only capabilities for one verified resource.
