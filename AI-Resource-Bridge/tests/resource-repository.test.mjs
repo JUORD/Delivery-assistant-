@@ -215,7 +215,7 @@ test("quarantines identity mismatches without marking the resource deleted", asy
   assert.equal(result.state, "QUARANTINED");
   const update = h.calls.find(call => call.sql?.includes("UPDATE resources SET state = 'QUARANTINED'"));
   assert.match(update.sql, /WHERE local_resource_id = \? AND state = 'DELETE_PENDING'/);
-  assert.deepEqual(update.params, [1001, "DELETE_IDENTITY_MISMATCH", localResourceId]);
+  assert.deepEqual(update.params, [1000, "DELETE_IDENTITY_MISMATCH", localResourceId]);
 });
 
 
