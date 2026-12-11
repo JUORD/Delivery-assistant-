@@ -12,6 +12,10 @@ function databaseHarness({ version = 0, failMigration = false } = {}) {
     async execAsync(sql) {
       calls.push(["transaction.exec", sql]);
       if (failMigration) throw new Error("migration failed");
+    },
+    async runAsync(sql, ...params) {
+      calls.push(["transaction.run", sql, params]);
+      return { changes: 0 };
     }
   };
   const database = {
@@ -45,11 +49,17 @@ test("migrates SQLite before constructing repository and replaying recovery", as
   });
   assert.equal(result.ready, true);
   assert.equal(result.recoveryResult.checked, 0);
+  assert.deepEqual(result.quotaReconciliation, { committed: 0, released: 0 });
+  assert.equal(typeof result.quotaManager.reserve, "function");
   assert.equal(typeof result.repository.createOperation, "function");
   const migrationIndex = h.calls.findIndex(call => call[0] === "transaction.exec" && call[1].includes("CREATE TABLE"));
   const recoveryIndex = h.calls.findIndex(call => call[0] === "database.getAll");
+  const quotaInitIndex = h.calls.findIndex(call => call[0] === "database.exec" && call[1].includes("storage_quota_reservations"));
+  const reconciliationIndex = h.calls.findIndex(call => call[0] === "transaction.run" && call[1].includes("SELECT o.operation_id"));
   assert.ok(migrationIndex >= 0);
-  assert.ok(recoveryIndex > migrationIndex);
+  assert.ok(quotaInitIndex > migrationIndex);
+  assert.ok(recoveryIndex > quotaInitIndex);
+  assert.ok(reconciliationIndex > recoveryIndex);
 });
 
 test("does not start recovery when schema migration fails", async () => {
