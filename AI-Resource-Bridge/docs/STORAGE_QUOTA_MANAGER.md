@@ -11,6 +11,7 @@ This change introduces a SQLite-backed reservation ledger. It does not silently 
 - `availableBytes`: configured application quota minus used and reserved bytes.
 - A reservation is created before a download starts, inside an exclusive SQLite transaction.
 - Concurrent reservations serialize through SQLite's exclusive transaction API, so two operations cannot both claim the same remaining capacity.
+- Usage and reservation totals in a quota snapshot are read within one exclusive transaction, avoiding mixed snapshots across concurrent state changes.
 - Reservations are idempotent only for the same operation ID and exact byte count.
 - Commit verifies actual bytes do not exceed the reservation; unused reserved capacity is released by changing the reservation out of RESERVED state.
 - Release affects only active reservations.
