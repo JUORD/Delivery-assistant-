@@ -66,6 +66,17 @@ jobs:
           chmod +x gradlew
           ./gradlew :app:assembleDebug testDebugUnitTest --no-daemon --stacktrace
 
+      - name: Upload Android unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-unit-test-reports
+          path: |
+            AI-Resource-Bridge/modules/secure-http-transport/android/build/reports/tests/testDebugUnitTest/**
+            AI-Resource-Bridge/modules/secure-http-transport/android/build/test-results/testDebugUnitTest/**
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Upload installable Android debug APK
         uses: actions/upload-artifact@v4
         with:
