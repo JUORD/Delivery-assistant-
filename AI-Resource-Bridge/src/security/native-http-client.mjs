@@ -148,3 +148,69 @@ export function createNativeApprovalTokenFactory(nativeModule) {
     return token;
   };
 }
+
+
+const LOCAL_RESOURCE_ID = /^local-[A-Za-z0-9_-]{16,64}$/;
+const RESOURCE_MIME_TYPES = Object.freeze({
+  glb: new Set(["model/gltf-binary"]),
+  png: new Set(["image/png"]),
+  jpg: new Set(["image/jpeg"]),
+  jpeg: new Set(["image/jpeg"])
+});
+
+/**
+ * Adapter for native same-filesystem promotion. It accepts opaque staging
+ * tokens and returns app-owned relative metadata, never an absolute path.
+ */
+export function createNativeResourceStorageClient(nativeModule) {
+  if (!nativeModule || typeof nativeModule.promoteTempFile !== "function") {
+    throw new TypeError("The SecureHttpTransport resource-storage method is unavailable.");
+  }
+
+  return Object.freeze({
+    async promoteTempFile(request) {
+      if (!request || typeof request !== "object" ||
+          typeof request.tempFileToken !== "string" || !TEMP_FILE_TOKEN.test(request.tempFileToken) ||
+          typeof request.localResourceId !== "string" || !LOCAL_RESOURCE_ID.test(request.localResourceId) ||
+          !SUPPORTED_DOWNLOAD_EXTENSIONS.has(request.extension) ||
+          typeof request.contentType !== "string" ||
+          !RESOURCE_MIME_TYPES[request.extension].has(request.contentType.toLowerCase()) ||
+          !Number.isSafeInteger(request.expectedByteCount) || request.expectedByteCount < 1 ||
+          !Number.isSafeInteger(request.maxBytes) || request.maxBytes < request.expectedByteCount ||
+          request.maxBytes > 50 * 1024 * 1024 ||
+          typeof request.expectedSha256 !== "string" || !SHA256.test(request.expectedSha256)) {
+        throw new TypeError("Native resource-promotion request is invalid.");
+      }
+
+      const response = await nativeModule.promoteTempFile({
+        tempFileToken: request.tempFileToken,
+        localResourceId: request.localResourceId,
+        extension: request.extension,
+        contentType: request.contentType,
+        expectedByteCount: request.expectedByteCount,
+        maxBytes: request.maxBytes,
+        expectedSha256: request.expectedSha256
+      });
+
+      const expectedPath = `resources/${request.localResourceId}.${request.extension}`;
+      if (!response || typeof response !== "object" ||
+          response.localResourceId !== request.localResourceId ||
+          response.relativePath !== expectedPath ||
+          response.byteCount !== request.expectedByteCount ||
+          response.sha256 !== request.expectedSha256 ||
+          response.validatedExtension !== request.extension ||
+          response.contentType !== request.contentType) {
+        throw new TypeError("Native resource-promotion response is invalid.");
+      }
+
+      return Object.freeze({
+        localResourceId: response.localResourceId,
+        relativePath: response.relativePath,
+        byteCount: response.byteCount,
+        sha256: response.sha256,
+        validatedExtension: response.validatedExtension,
+        contentType: response.contentType
+      });
+    }
+  });
+}

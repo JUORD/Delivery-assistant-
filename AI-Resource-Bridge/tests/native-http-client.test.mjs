@@ -179,3 +179,66 @@ test("adapts only well-formed tokens from the native secure generator", () => {
   const malformed = createNativeApprovalTokenFactory({ createApprovalToken: () => "not-secure" });
   assert.throws(() => malformed(), /invalid/);
 });
+
+
+test("adapts atomic native promotion without exposing an absolute filesystem path", async () => {
+  const calls = [];
+  const nativeModule = {
+    async promoteTempFile(request) {
+      calls.push(request);
+      return {
+        localResourceId: request.localResourceId,
+        relativePath: `resources/${request.localResourceId}.${request.extension}`,
+        byteCount: request.expectedByteCount,
+        sha256: request.expectedSha256,
+        validatedExtension: request.extension,
+        contentType: request.contentType
+      };
+    }
+  };
+  const { createNativeResourceStorageClient } = await import("../src/security/native-http-client.mjs");
+  const client = createNativeResourceStorageClient(nativeModule);
+  const result = await client.promoteTempFile({
+    tempFileToken: "resource-a1b2c3.part",
+    localResourceId: "local-abcdefghijklmnop",
+    extension: "png",
+    contentType: "image/png",
+    expectedByteCount: 24,
+    maxBytes: 1024,
+    expectedSha256: "b".repeat(64)
+  });
+  assert.equal(result.relativePath, "resources/local-abcdefghijklmnop.png");
+  assert.equal(result.byteCount, 24);
+  assert.equal(calls.length, 1);
+  assert.equal("absolutePath" in result, false);
+});
+
+test("rejects unsafe promotion inputs and mismatched native promotion results", async () => {
+  const { createNativeResourceStorageClient } = await import("../src/security/native-http-client.mjs");
+  const valid = {
+    tempFileToken: "resource-a1b2c3.part",
+    localResourceId: "local-abcdefghijklmnop",
+    extension: "png",
+    contentType: "image/png",
+    expectedByteCount: 24,
+    maxBytes: 1024,
+    expectedSha256: "b".repeat(64)
+  };
+  let called = false;
+  const client = createNativeResourceStorageClient({
+    async promoteTempFile(request) {
+      called = true;
+      return {
+        localResourceId: request.localResourceId,
+        relativePath: "resources/../../escape.png",
+        byteCount: request.expectedByteCount,
+        sha256: request.expectedSha256,
+        validatedExtension: request.extension,
+        contentType: request.contentType
+      };
+    }
+  });
+  await assert.rejects(client.promoteTempFile({ ...valid, tempFileToken: "../secret" }), /request is invalid/);
+  assert.equal(called, false);
+  await assert.rejects(client.promoteTempFile(valid), /response is invalid/);
+});

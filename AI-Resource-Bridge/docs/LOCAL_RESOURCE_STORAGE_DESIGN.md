@@ -2,7 +2,7 @@
 
 ## Status
 
-Design only. This document does not claim that SQLite persistence or final-file promotion has been implemented. It defines the contract to implement after the stacked native-download and approval changes are integrated.
+Partially implemented foundation. Expo SDK 58 compatible `expo-sqlite` and `expo-file-system` dependencies have been added, and the version-1 SQLite schema migration is implemented in `src/storage/schema.mjs`. The resource repository, app-private final-file adapter, atomic promotion/recovery, quotas, and startup reconciliation are not implemented yet. This document remains the target design; do not treat the migration alone as a working local-resource storage system.
 
 ## Goals
 
@@ -49,6 +49,7 @@ Use `expo-sqlite` when implementation begins. Enable foreign keys and use parame
 - `operation_id TEXT PRIMARY KEY`
 - `candidate_id TEXT NOT NULL`
 - `local_resource_id TEXT`
+- `staging_file_token TEXT` — opaque native staging filename token retained only while the operation is COMMITTING, so startup recovery can retry promotion; never an absolute path.
 - `state TEXT NOT NULL CHECK(state IN ('AWAITING_APPROVAL','DOWNLOADING','VERIFYING','COMMITTING','COMPLETED','FAILED','CANCELLED'))`
 - `expected_extension TEXT NOT NULL`
 - `max_bytes INTEGER NOT NULL`
@@ -120,10 +121,10 @@ If the process stops between steps 6 and 8, recovery sees `COMMITTING` and check
 
 ## Implementation sequence
 
-1. Add and pin `expo-sqlite` compatible with the project's Expo SDK.
-2. Add schema migrations and typed repository methods.
-3. Implement an app-private storage adapter and safe path resolver.
-4. Extend native streaming to write into a controlled staging directory and return opaque staging tokens, not arbitrary paths.
+1. [Partially complete] Add and pin `expo-sqlite` compatible with the project's Expo SDK and implement the version-1 schema migration.
+2. [Partially complete] Add schema migrations and typed repository methods for operation creation, conditional state transitions, commit preparation, AVAILABLE promotion metadata, and recovery queries.
+3. [Partially complete] Implement the Android native promotion primitive and app-private path validation. The application-level storage adapter and safe path resolver remain to be completed.
+4. [Partially complete] Native streaming writes into a controlled staging directory and returns opaque staging tokens; a native promotion method now moves validated files into the private resources directory.
 5. Implement the recoverable promotion state machine.
 6. Connect the trusted UI approval callback to the approval gate and consume immediately before download.
 7. Implement startup reconciliation, quotas, cleanup, and deletion.
