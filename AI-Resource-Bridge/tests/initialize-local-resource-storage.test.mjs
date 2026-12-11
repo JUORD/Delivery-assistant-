@@ -112,3 +112,22 @@ test("runs bounded staging cleanup after recovery and before quota reconciliatio
   assert.ok(staleIndex > recoveryIndex);
   assert.ok(reconciliationIndex > staleIndex);
 });
+
+
+test("recovers DELETE_PENDING resources before quota reconciliation", async () => {
+  const h = databaseHarness();
+  const result = await initializeLocalResourceStorage({
+    database: h.database,
+    storageClient: {
+      async promoteTempFile() { throw new Error("no commits expected"); },
+      async deleteCommittedResource() { throw new Error("no pending deletions expected"); }
+    }
+  });
+  assert.deepEqual(result.deletionRecovery, { checked: 0, deleted: 0, quarantined: 0, pending: 0 });
+  const staleIndex = h.calls.findIndex(call => call[0] === "transaction.run" && call[1].includes("STALE_OPERATION_EXPIRED"));
+  const deletionIndex = h.calls.findIndex(call => call[0] === "database.getAll" && call[1].includes("DELETE_PENDING"));
+  const reconciliationIndex = h.calls.findIndex(call => call[0] === "transaction.run" && call[1].includes("SELECT o.operation_id"));
+  assert.ok(deletionIndex > staleIndex);
+  assert.ok(reconciliationIndex > deletionIndex);
+});
+
