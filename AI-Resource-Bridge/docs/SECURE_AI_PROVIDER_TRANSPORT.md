@@ -22,7 +22,7 @@ The existing single-hop transport now permits bounded JSON POST requests in addi
 - HTTPS only, standard port, DNS pinning, TLS hostname verification.
 - Automatic redirects remain disabled; the AI client rejects 3xx responses.
 - POST bodies are Base64-encoded at the bridge boundary and limited to 1 MiB.
-- Responses are limited to 2 MiB.
+- Responses are limited to 2 MiB. Conversation input is capped at 128 KiB of serialized message text, and each completion is capped at 2,048 output tokens.
 - Only JSON content type and Accept headers are accepted from JavaScript.
 - Authorization is not caller-controlled; native code creates it from a validated provider alias. The native transport independently binds the `openai` credential alias to the exact `api.openai.com` hostname, preventing JavaScript from forwarding the saved OpenAI key to an arbitrary HTTPS host.
 - The API key never appears in the JavaScript request object.
@@ -56,7 +56,7 @@ The app provides:
 
 - The active live search provider is Wikimedia Commons image metadata only. Other resource types are not yet connected to live providers.
 - This is an OpenAI-compatible Chat Completions transport, not an official OpenAI SDK integration. Endpoint/model availability and account permissions must be verified by a real request.
-- API usage can incur provider charges.
+- API usage can incur provider charges. Input and output are bounded per request, but no account-level daily spending limit is enforced by this app.
 - No real-device end-to-end test has yet been completed. GitHub CI checks compile and test the project but do not prove a live provider request, device Keystore behavior, or Android dialog behavior.
 - Responses and tool output are bounded, but the model may still produce incorrect or misleading descriptions. Treat downloaded content as untrusted data.
 
