@@ -51,3 +51,19 @@ test("parseToolInput throws a structured validation error", () => {
     return true;
   });
 });
+
+test("local resource read validates opaque handle, offset and chunk bound", () => {
+  const handle = "handle-abcdefghijklmnop";
+  assert.equal(safeParseToolInput("read_local_resource", { handleId: handle, offset: 0 }).success, true);
+  assert.equal(safeParseToolInput("read_local_resource", { handleId: handle, offset: 0, maxBytes: 64 * 1024 }).success, true);
+  assert.equal(safeParseToolInput("read_local_resource", { handleId: handle, offset: -1 }).success, false);
+  assert.equal(safeParseToolInput("read_local_resource", { handleId: handle, offset: 0, maxBytes: 64 * 1024 + 1 }).success, false);
+  assert.equal(safeParseToolInput("read_local_resource", { handleId: "../private", offset: 0 }).success, false);
+  assert.equal(safeParseToolInput("read_local_resource", { handleId: handle, offset: 0, path: "/private/file" }).success, false);
+});
+
+test("local resource release accepts only an opaque handle", () => {
+  assert.equal(safeParseToolInput("release_local_resource", { handleId: "handle-abcdefghijklmnop" }).success, true);
+  assert.equal(safeParseToolInput("release_local_resource", { handleId: "file:///private/file" }).success, false);
+  assert.equal(safeParseToolInput("release_local_resource", { handleId: "handle-abcdefghijklmnop", force: true }).success, false);
+});
