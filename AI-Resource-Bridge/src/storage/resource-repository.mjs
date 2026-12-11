@@ -276,7 +276,7 @@ export function createResourceRepository({ database, now = () => Date.now() } = 
          ORDER BY o.updated_at ASC`
       );
       return Object.freeze(rows.map(row => Object.freeze({ ...row })));
-    }
+    },
 
     async requestDeletion(localResourceId) {
       if (!RESOURCE_ID.test(localResourceId ?? "")) throw new TypeError("Local resource ID format is invalid.");
