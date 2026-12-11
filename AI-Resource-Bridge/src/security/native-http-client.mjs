@@ -133,3 +133,18 @@ export function createNativeFileDownloadClient(nativeModule) {
     }
   });
 }
+
+
+/** Adapt the Android cryptographic token generator for the approval gate. */
+export function createNativeApprovalTokenFactory(nativeModule) {
+  if (!nativeModule || typeof nativeModule.createApprovalToken !== "function") {
+    throw new TypeError("The native secure approval token generator is unavailable.");
+  }
+  return () => {
+    const token = nativeModule.createApprovalToken();
+    if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
+      throw new TypeError("Native secure approval token is invalid.");
+    }
+    return token;
+  };
+}

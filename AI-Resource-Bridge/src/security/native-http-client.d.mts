@@ -9,6 +9,7 @@ export interface ExpoSecureHttpModule {
   downloadToTempFile(request: NativeFileDownloadRequest): Promise<NativeFileDownloadResponse>;
   deleteTempFile(token: string): boolean;
   cancel(requestId: string): void;
+  createApprovalToken(): string;
 }
 
 export type NativeFileDownloadRequest = NativeSingleHopRequest & {
@@ -34,3 +35,5 @@ export interface NativeFileDownloadClient {
 export declare function decodeBase64Bytes(value: string): Uint8Array;
 export declare function createNativeHttpClient(nativeModule: ExpoSecureHttpModule): NativeSingleHopClient;
 export declare function createNativeFileDownloadClient(nativeModule: ExpoSecureHttpModule): NativeFileDownloadClient;
+
+export declare function createNativeApprovalTokenFactory(nativeModule: ExpoSecureHttpModule): () => string;

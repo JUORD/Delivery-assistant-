@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createNativeFileDownloadClient, createNativeHttpClient, decodeBase64Bytes } from "../src/security/native-http-client.mjs";
+import { createNativeApprovalTokenFactory, createNativeFileDownloadClient, createNativeHttpClient, decodeBase64Bytes } from "../src/security/native-http-client.mjs";
 
 test("decodes native Base64 bytes without browser globals", () => {
   assert.deepEqual([...decodeBase64Bytes("AQID/w==")], [1, 2, 3, 255]);
@@ -166,4 +166,16 @@ test("passes redirect responses through without creating a temp-file handle", as
   });
   assert.equal(response.status, 302);
   assert.equal("tempFileToken" in response, false);
+});
+
+
+test("adapts only well-formed tokens from the native secure generator", () => {
+  const expected = "A".repeat(43);
+  const factory = createNativeApprovalTokenFactory({
+    createApprovalToken() { return expected; }
+  });
+  assert.equal(factory(), expected);
+  assert.throws(() => createNativeApprovalTokenFactory({}), /unavailable/);
+  const malformed = createNativeApprovalTokenFactory({ createApprovalToken: () => "not-secure" });
+  assert.throws(() => malformed(), /invalid/);
 });
