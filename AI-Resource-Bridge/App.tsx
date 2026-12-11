@@ -28,6 +28,8 @@ export default function App() {
   const [initializedStorage, setInitializedStorage] = useState<Awaited<ReturnType<typeof initializeLocalResourceStorage>> | null>(null);
   const [loadingLibrary, setLoadingLibrary] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [testingAccessId, setTestingAccessId] = useState<string | null>(null);
+  const [accessTestStatus, setAccessTestStatus] = useState("لم يتم اختبار القراءة الآمنة بعد");
 
   const refreshLibrary = useCallback(async () => {
     if (!initializedStorage) return;
@@ -79,6 +81,39 @@ export default function App() {
     });
   }, [initializedStorage, refreshLibrary]);
 
+  const testLocalAccess = async (item: AvailableLibraryResourceRecord) => {
+    const access = initializedStorage?.localResourceAccessService;
+    if (!access) {
+      Alert.alert("الوصول غير متاح", "خدمة القراءة الآمنة غير مفعلة في هذه النسخة.");
+      return;
+    }
+    setTestingAccessId(item.local_resource_id);
+    setAccessTestStatus("جارٍ التحقق من المورد وقراءة أجزاء الملف...");
+    let handleId: string | null = null;
+    try {
+      const handle = await access.createHandle(item.local_resource_id);
+      if (!handle) throw new Error("المورد غير متاح أو لم يجتز فحص السلامة.");
+      handleId = handle.handleId;
+      let offset = 0;
+      while (offset < handle.byteSize) {
+        const chunk = await access.readChunk(handle.handleId, offset, 64 * 1024);
+        if (chunk.byteCount < 1) throw new Error("انتهت القراءة قبل اكتمال الملف.");
+        offset += chunk.byteCount;
+        if (offset > handle.byteSize || chunk.eof !== (offset === handle.byteSize)) {
+          throw new Error("استجابة القراءة لا تطابق حجم الملف.");
+        }
+      }
+      setAccessTestStatus(`نجح اختبار القراءة الآمنة: ${item.display_name} · ${formatBytes(offset)}`);
+      Alert.alert("نجح الاختبار", `تمت قراءة ${formatBytes(offset)} من المورد عبر صلاحية مؤقتة للقراءة فقط.`);
+    } catch {
+      if (handleId) await access.revokeHandle(handleId).catch(() => false);
+      setAccessTestStatus("فشل اختبار القراءة الآمنة؛ لم يُعرض محتوى المورد.");
+      Alert.alert("فشل الاختبار", "تعذر إكمال القراءة الآمنة. لم يتم منح وصول بديل أو فتح مسار الملف.");
+    } finally {
+      setTestingAccessId(null);
+    }
+  };
+
   const confirmDelete = (item: AvailableLibraryResourceRecord) => {
     if (!initializedStorage?.deletionService) {
       Alert.alert("الحذف غير متاح", "خدمة الحذف الآمن غير متاحة في هذه النسخة.");
@@ -116,6 +151,7 @@ export default function App() {
 
   const renderResource = ({ item }: { item: AvailableLibraryResourceRecord }) => {
     const deleting = deletingId === item.local_resource_id;
+    const testing = testingAccessId === item.local_resource_id;
     return (
       <View style={styles.resourceCard}>
         <View style={styles.resourceInfo}>
@@ -123,6 +159,15 @@ export default function App() {
           <Text style={styles.resourceMeta}>{item.extension.toUpperCase()} · {formatBytes(item.byte_size)}</Text>
           <Text style={styles.resourceMeta}>تم التحقق من سلامة الملف</Text>
         </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`اختبار القراءة الآمنة ${item.display_name}`}
+          disabled={testing || testingAccessId !== null || deletingId !== null}
+          onPress={() => { void testLocalAccess(item); }}
+          style={({ pressed }) => [styles.accessButton, pressed && styles.pressed, (testing || testingAccessId !== null || deletingId !== null) && styles.disabled]}
+        >
+          {testing ? <ActivityIndicator color="#c8d8ff" /> : <Text style={styles.accessText}>اختبار القراءة</Text>}
+        </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`حذف ${item.display_name}`}
@@ -145,6 +190,7 @@ export default function App() {
         <Text style={styles.status}>{storageStatus}</Text>
         <Text style={styles.recovery}>{recoveryStatus}</Text>
         <Text style={styles.maintenance}>{maintenanceStatus}</Text>
+        <Text style={styles.maintenance}>{accessTestStatus}</Text>
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>المكتبة المحلية</Text>
           {loadingLibrary ? <ActivityIndicator color="#b9d5c5" /> : <Text style={styles.count}>{resources.length} موارد</Text>}
@@ -193,6 +239,8 @@ const styles = StyleSheet.create({
   resourceInfo: { flex: 1, gap: 4 },
   resourceName: { color: "#f3f6fa", fontSize: 14, fontWeight: "600", textAlign: "right" },
   resourceMeta: { color: "#9fb0c2", fontSize: 11, textAlign: "right" },
+  accessButton: { minWidth: 88, minHeight: 40, alignItems: "center", justifyContent: "center", paddingHorizontal: 10, borderRadius: 9, borderWidth: 1, borderColor: "#52688b", backgroundColor: "#293a55" },
+  accessText: { color: "#c8d8ff", fontSize: 11, fontWeight: "700" },
   deleteButton: { minWidth: 64, minHeight: 40, alignItems: "center", justifyContent: "center", paddingHorizontal: 12, borderRadius: 9, borderWidth: 1, borderColor: "#874b52", backgroundColor: "#482b32" },
   deleteText: { color: "#ffb8b8", fontSize: 12, fontWeight: "700" },
   pressed: { opacity: 0.72 },

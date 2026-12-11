@@ -131,3 +131,36 @@ test("recovers DELETE_PENDING resources before quota reconciliation", async () =
   assert.ok(reconciliationIndex > deletionIndex);
 });
 
+
+
+test("initializes local resource access only when every native read capability exists", async () => {
+  const h = databaseHarness();
+  const result = await initializeLocalResourceStorage({
+    database: h.database,
+    storageClient: {
+      async promoteTempFile() {},
+      async verifyCommittedResource() {},
+      async createResourceAccessGrant() {},
+      async readResourceChunk() {},
+      async revokeResourceAccessGrant() {},
+      createLocalHandleId() { return "handle-" + "A".repeat(43); }
+    }
+  });
+  assert.ok(result.localResourceAccessService);
+  assert.equal(typeof result.localResourceAccessService.createHandle, "function");
+  assert.equal(typeof result.localResourceAccessService.readChunk, "function");
+});
+
+test("keeps local resource access disabled when native scoped grants are incomplete", async () => {
+  const h = databaseHarness();
+  const result = await initializeLocalResourceStorage({
+    database: h.database,
+    storageClient: {
+      async promoteTempFile() {},
+      async verifyCommittedResource() {},
+      async createResourceAccessGrant() {},
+      async readResourceChunk() {}
+    }
+  });
+  assert.equal(result.localResourceAccessService, null);
+});

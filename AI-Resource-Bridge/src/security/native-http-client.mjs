@@ -169,6 +169,17 @@ export function createNativeResourceStorageClient(nativeModule) {
   }
 
   return Object.freeze({
+    createLocalHandleId() {
+      if (typeof nativeModule.createApprovalToken !== "function") {
+        throw new TypeError("Native secure handle ID generation is unavailable.");
+      }
+      const token = nativeModule.createApprovalToken();
+      if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
+        throw new TypeError("Native secure handle ID is invalid.");
+      }
+      return "handle-" + token;
+    },
+
     async promoteTempFile(request) {
       if (!request || typeof request !== "object" ||
           typeof request.tempFileToken !== "string" || !TEMP_FILE_TOKEN.test(request.tempFileToken) ||
@@ -287,6 +298,97 @@ export function createNativeResourceStorageClient(nativeModule) {
         validatedExtension: response.validatedExtension,
         contentType: response.contentType
       });
+    },
+
+    async createResourceAccessGrant(request) {
+      if (typeof nativeModule.createResourceAccessGrant !== "function") {
+        throw new TypeError("Native scoped resource grants are unavailable.");
+      }
+      if (!request || typeof request !== "object" ||
+          typeof request.localResourceId !== "string" || !LOCAL_RESOURCE_ID.test(request.localResourceId) ||
+          !SUPPORTED_DOWNLOAD_EXTENSIONS.has(request.extension) ||
+          typeof request.contentType !== "string" ||
+          !RESOURCE_MIME_TYPES[request.extension].has(request.contentType.toLowerCase()) ||
+          !Number.isSafeInteger(request.expectedByteCount) || request.expectedByteCount < 1 ||
+          request.expectedByteCount > 50 * 1024 * 1024 ||
+          typeof request.expectedSha256 !== "string" || !SHA256.test(request.expectedSha256) ||
+          !Number.isSafeInteger(request.requestedTtlMs) ||
+          request.requestedTtlMs < 5_000 || request.requestedTtlMs > 5 * 60 * 1000) {
+        throw new TypeError("Native resource-access grant request is invalid.");
+      }
+      const response = await nativeModule.createResourceAccessGrant({
+        localResourceId: request.localResourceId,
+        extension: request.extension,
+        contentType: request.contentType,
+        expectedByteCount: request.expectedByteCount,
+        expectedSha256: request.expectedSha256,
+        requestedTtlMs: request.requestedTtlMs
+      });
+      if (!response || typeof response.accessToken !== "string" ||
+          !/^[A-Za-z0-9_-]{43}$/.test(response.accessToken) ||
+          !Number.isSafeInteger(response.expiresAt) || response.expiresAt <= Date.now() ||
+          response.expiresAt > Date.now() + 5 * 60 * 1000) {
+        throw new TypeError("Native resource-access grant response is invalid.");
+      }
+      return Object.freeze({
+        accessToken: response.accessToken,
+        expiresAt: response.expiresAt
+      });
+    },
+
+    async readResourceChunk(request) {
+      if (typeof nativeModule.readResourceChunk !== "function") {
+        throw new TypeError("Native resource chunk reading is unavailable.");
+      }
+      if (!request || typeof request !== "object" ||
+          typeof request.accessToken !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(request.accessToken) ||
+          !Number.isSafeInteger(request.offset) || request.offset < 0 ||
+          !Number.isSafeInteger(request.maxBytes) || request.maxBytes < 1 || request.maxBytes > 64 * 1024) {
+        throw new TypeError("Native resource chunk request is invalid.");
+      }
+      const response = await nativeModule.readResourceChunk({
+        accessToken: request.accessToken,
+        offset: request.offset,
+        maxBytes: request.maxBytes
+      });
+      if (!response || response.offset !== request.offset ||
+          !Number.isSafeInteger(response.byteCount) || response.byteCount < 0 ||
+          response.byteCount > request.maxBytes ||
+          typeof response.dataBase64 !== "string" ||
+          !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(response.dataBase64) ||
+          typeof response.eof !== "boolean") {
+        throw new TypeError("Native resource chunk response is invalid.");
+      }
+      const padding = response.dataBase64.endsWith("==") ? 2 :
+        response.dataBase64.endsWith("=") ? 1 : 0;
+      const decodedBytes = (response.dataBase64.length / 4) * 3 - padding;
+      if (decodedBytes !== response.byteCount ||
+          (response.byteCount === 0 && (!response.eof || response.dataBase64 !== ""))) {
+        throw new TypeError("Native resource chunk byte count is invalid.");
+      }
+      return Object.freeze({
+        offset: response.offset,
+        byteCount: response.byteCount,
+        dataBase64: response.dataBase64,
+        eof: response.eof
+      });
+    },
+
+    async revokeResourceAccessGrant(request) {
+      if (typeof nativeModule.revokeResourceAccessGrant !== "function") {
+        throw new TypeError("Native resource grant revocation is unavailable.");
+      }
+      if (!request || typeof request.accessToken !== "string" ||
+          !/^[A-Za-z0-9_-]{43}$/.test(request.accessToken)) {
+        throw new TypeError("Native resource grant revocation request is invalid.");
+      }
+      const response = await nativeModule.revokeResourceAccessGrant({
+        accessToken: request.accessToken
+      });
+      if (!response || typeof response.revoked !== "boolean") {
+        throw new TypeError("Native resource grant revocation response is invalid.");
+      }
+      return response.revoked;
     },
 
     async listStagingFiles() {
