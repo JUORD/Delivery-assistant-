@@ -1,4 +1,11 @@
 const RESOURCE_ID = /^local-[A-Za-z0-9_-]{16,64}$/;
+const EXTENSION_MIME = Object.freeze({
+  glb: "model/gltf-binary",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg"
+});
+const MAX_BYTES = 50 * 1024 * 1024;
 
 /**
  * Returns only SQLite AVAILABLE resources whose private file has just been
@@ -20,6 +27,20 @@ export function createLocalResourceLookupService({ repository, storageClient } =
       }
       const row = await repository.getAvailableResource(localResourceId);
       if (!row) return null;
+
+      const expectedPath = `resources/${localResourceId}.${row.extension}`;
+      const metadataValid = row.local_resource_id === localResourceId &&
+        Object.hasOwn(EXTENSION_MIME, row.extension) &&
+        row.media_type === EXTENSION_MIME[row.extension] &&
+        Number.isSafeInteger(row.byte_size) && row.byte_size > 0 && row.byte_size <= MAX_BYTES &&
+        typeof row.sha256 === "string" && /^[a-f0-9]{64}$/.test(row.sha256) &&
+        row.relative_path === expectedPath;
+      if (!metadataValid) {
+        await repository.markUnavailable({
+          localResourceId, state: "QUARANTINED", errorCode: "RESOURCE_METADATA_INVALID"
+        });
+        return null;
+      }
 
       const result = await storageClient.verifyCommittedResource({
         localResourceId,
@@ -46,7 +67,6 @@ export function createLocalResourceLookupService({ repository, storageClient } =
         return null;
       }
 
-      const expectedPath = `resources/${localResourceId}.${row.extension}`;
       if (result.relativePath !== expectedPath ||
           result.byteCount !== row.byte_size ||
           result.sha256 !== row.sha256 ||
