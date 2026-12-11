@@ -7,12 +7,17 @@ import {
   StatusBar,
   StyleSheet,
   Text,
+  TextInput,
   View
 } from "react-native";
 import { openDatabaseAsync } from "expo-sqlite";
-import { nativeResourceStorageClient } from "./modules/secure-http-transport";
+import { nativeDnsResolver, nativeHttpClient, nativeResourceStorageClient } from "./modules/secure-http-transport";
 import { initializeLocalResourceStorage } from "./src/storage/initialize-local-resource-storage.mjs";
 import type { AvailableLibraryResourceRecord } from "./src/storage/resource-repository.mjs";
+import type { ResourceCandidate } from "./src/types/resources";
+import { createDefaultSearchCoordinator } from "./src/search/create-default-search-coordinator.mjs";
+
+const searchCoordinator = createDefaultSearchCoordinator({ nativeHttpClient, nativeDnsResolver });
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -30,6 +35,10 @@ export default function App() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [testingAccessId, setTestingAccessId] = useState<string | null>(null);
   const [accessTestStatus, setAccessTestStatus] = useState("لم يتم اختبار القراءة الآمنة بعد");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<readonly ResourceCandidate[]>([]);
+  const [searchStatus, setSearchStatus] = useState("ابحث عن صور حقيقية عبر Wikimedia Commons");
+  const [searching, setSearching] = useState(false);
 
   const refreshLibrary = useCallback(async () => {
     if (!initializedStorage) return;
@@ -80,6 +89,31 @@ export default function App() {
       setStorageStatus("تعذر قراءة المكتبة المحلية");
     });
   }, [initializedStorage, refreshLibrary]);
+
+  const runImageSearch = async () => {
+    const query = searchQuery.trim();
+    if (!query || searching) return;
+    setSearching(true);
+    setSearchResults([]);
+    setSearchStatus("جارٍ البحث والتحقق من اتصال المصدر...");
+    try {
+      const result = await searchCoordinator.search({
+        resourceType: "image",
+        description: query,
+        requirements: [],
+        verificationLevel: "medium",
+        maxResults: 10
+      });
+      setSearchResults(result.candidates);
+      setSearchStatus(result.candidates.length > 0
+        ? `عُثر على ${result.candidates.length} نتيجة. الترخيص يحتاج مراجعة قبل الاستخدام.`
+        : "لم تظهر نتائج مطابقة. جرّب وصفًا آخر.");
+    } catch {
+      setSearchStatus("تعذر البحث الآمن. تحقق من اتصال الإنترنت ثم أعد المحاولة.");
+    } finally {
+      setSearching(false);
+    }
+  };
 
   const testLocalAccess = async (item: AvailableLibraryResourceRecord) => {
     const access = initializedStorage?.localResourceAccessService;
@@ -191,6 +225,39 @@ export default function App() {
         <Text style={styles.recovery}>{recoveryStatus}</Text>
         <Text style={styles.maintenance}>{maintenanceStatus}</Text>
         <Text style={styles.maintenance}>{accessTestStatus}</Text>
+        <View style={styles.searchPanel}>
+          <Text style={styles.sectionTitle}>بحث حقيقي عن الصور</Text>
+          <TextInput
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="مثال: blue sports car"
+            placeholderTextColor="#8295a8"
+            editable={!searching}
+            returnKeyType="search"
+            onSubmitEditing={() => { void runImageSearch(); }}
+            style={styles.searchInput}
+          />
+          <Pressable
+            accessibilityRole="button"
+            disabled={searching || !searchQuery.trim()}
+            onPress={() => { void runImageSearch(); }}
+            style={({ pressed }) => [styles.searchButton, pressed && styles.pressed, (searching || !searchQuery.trim()) && styles.disabled]}
+          >
+            {searching ? <ActivityIndicator color="#d9e8ff" /> : <Text style={styles.searchButtonText}>بحث عبر الإنترنت</Text>}
+          </Pressable>
+          <Text style={styles.searchStatus}>{searchStatus}</Text>
+          {searchResults.map(candidate => (
+            <View key={candidate.id} style={styles.searchResult}>
+              <Text style={styles.searchResultTitle}>{candidate.title}</Text>
+              <Text style={styles.resourceMeta}>
+                {String(candidate.metadata.license ?? "الترخيص غير معروف")} · {candidate.format?.toUpperCase() ?? "IMAGE"}
+              </Text>
+              <Text style={styles.resourceMeta}>
+                {candidate.fileSizeBytes ? formatBytes(candidate.fileSizeBytes) : "الحجم غير معروف"} · Wikimedia Commons
+              </Text>
+            </View>
+          ))}
+        </View>
         <View style={styles.sectionHeader}>
           <Text style={styles.sectionTitle}>المكتبة المحلية</Text>
           {loadingLibrary ? <ActivityIndicator color="#b9d5c5" /> : <Text style={styles.count}>{resources.length} موارد</Text>}
@@ -210,7 +277,7 @@ export default function App() {
           />
         )}
         <Text style={styles.description}>
-          هذه نسخة تأسيسية. لم يتم تفعيل مزودات البحث أو ربط نموذج ذكاء اصطناعي فعلي بعد.
+          البحث الفعلي متاح حاليًا للصور عبر Wikimedia Commons فقط. لم يتم ربط نموذج ذكاء اصطناعي فعلي بعد.
           لا تعرض المكتبة مسارات الملفات الداخلية، ولا يُنفذ الحذف إلا بعد تأكيد صريح والتحقق من هوية الملف.
         </Text>
         <View style={styles.indicator}>
@@ -230,6 +297,13 @@ const styles = StyleSheet.create({
   status: { color: "#b9d5c5", fontSize: 16, fontWeight: "600", marginTop: 18, textAlign: "right" },
   recovery: { color: "#d8c99d", fontSize: 12, lineHeight: 20, marginTop: 8, textAlign: "right" },
   maintenance: { color: "#a8c2d8", fontSize: 11, lineHeight: 18, marginTop: 7, textAlign: "right" },
+  searchPanel: { marginTop: 18, padding: 14, borderRadius: 13, backgroundColor: "#202d3b", borderWidth: 1, borderColor: "#3a4c60", gap: 9 },
+  searchInput: { minHeight: 44, borderRadius: 9, paddingHorizontal: 12, color: "#f3f6fa", backgroundColor: "#111b27", borderWidth: 1, borderColor: "#40536a", textAlign: "left" },
+  searchButton: { minHeight: 42, alignItems: "center", justifyContent: "center", borderRadius: 9, backgroundColor: "#34516f" },
+  searchButtonText: { color: "#d9e8ff", fontSize: 12, fontWeight: "700" },
+  searchStatus: { color: "#bdc8d5", fontSize: 11, lineHeight: 18, textAlign: "right" },
+  searchResult: { paddingVertical: 8, borderTopWidth: 1, borderTopColor: "#3a4c60", gap: 3 },
+  searchResultTitle: { color: "#f3f6fa", fontSize: 12, fontWeight: "600", textAlign: "right" },
   sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 24, marginBottom: 10 },
   sectionTitle: { color: "#f3f6fa", fontSize: 18, fontWeight: "700" },
   count: { color: "#8da8c5", fontSize: 12 },
