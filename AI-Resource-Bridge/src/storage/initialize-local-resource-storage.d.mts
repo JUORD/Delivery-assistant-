@@ -29,5 +29,5 @@ export interface InitializedLocalResourceStorage {
 }
 export declare function initializeLocalResourceStorage(options: {
   database: ExpoSQLiteDatabaseLike;
-  storageClient: Pick<NativeResourceStorageClient, "promoteTempFile"> & Partial<Pick<NativeResourceStorageClient, "deleteCommittedResource" | "listStagingFiles" | "deleteTempFile" | "createResourceAccessGrant" | "readResourceChunk" | "revokeResourceAccessGrant" | "createLocalHandleId">>;
+  storageClient: Pick<NativeResourceStorageClient, "promoteTempFile"> & Partial<Pick<NativeResourceStorageClient, "verifyCommittedResource" | "deleteCommittedResource" | "listStagingFiles" | "deleteTempFile" | "createResourceAccessGrant" | "readResourceChunk" | "revokeResourceAccessGrant" | "createLocalHandleId">>;
 }): Promise<InitializedLocalResourceStorage>;
