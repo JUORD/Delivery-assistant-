@@ -1,5 +1,6 @@
 package expo.modules.securehttptransport
 
+import okio.ByteString.Companion.decodeBase64
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -267,7 +268,7 @@ internal class SecureHttpTransport(
         encoded.matches(Regex("^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$"))) {
         "POST request body exceeds the allowed limit."
       }
-      val decoded = okio.ByteString.decodeBase64(encoded)?.toByteArray()
+      val decoded = encoded.decodeBase64()?.toByteArray()
         ?: throw IllegalArgumentException("POST request body encoding is invalid.")
       require(decoded.isNotEmpty() && decoded.size <= MAX_POST_BODY_BYTES) {
         "POST request body exceeds the allowed limit."
