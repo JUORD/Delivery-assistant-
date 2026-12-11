@@ -214,6 +214,35 @@ export function createNativeResourceStorageClient(nativeModule) {
       });
     },
 
+
+    async deleteCommittedResource(request) {
+      if (typeof nativeModule.deleteCommittedResource !== "function") {
+        throw new TypeError("Native committed-resource deletion is unavailable.");
+      }
+      if (!request || typeof request !== "object" ||
+          typeof request.localResourceId !== "string" || !LOCAL_RESOURCE_ID.test(request.localResourceId) ||
+          !SUPPORTED_DOWNLOAD_EXTENSIONS.has(request.extension) ||
+          typeof request.contentType !== "string" ||
+          !RESOURCE_MIME_TYPES[request.extension].has(request.contentType.toLowerCase()) ||
+          !Number.isSafeInteger(request.expectedByteCount) || request.expectedByteCount < 1 ||
+          request.expectedByteCount > 50 * 1024 * 1024 ||
+          typeof request.expectedSha256 !== "string" || !SHA256.test(request.expectedSha256)) {
+        throw new TypeError("Native committed-resource deletion request is invalid.");
+      }
+      const response = await nativeModule.deleteCommittedResource({
+        localResourceId: request.localResourceId,
+        extension: request.extension,
+        contentType: request.contentType,
+        expectedByteCount: request.expectedByteCount,
+        expectedSha256: request.expectedSha256
+      });
+      if (!response || response.localResourceId !== request.localResourceId ||
+          !["DELETED", "IDENTITY_MISMATCH"].includes(response.state)) {
+        throw new TypeError("Native committed-resource deletion response is invalid.");
+      }
+      return Object.freeze({ state: response.state, localResourceId: response.localResourceId });
+    },
+
     async verifyCommittedResource(request) {
       if (!request || typeof request !== "object" ||
           typeof request.localResourceId !== "string" || !LOCAL_RESOURCE_ID.test(request.localResourceId) ||
