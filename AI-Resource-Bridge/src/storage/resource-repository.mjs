@@ -257,7 +257,7 @@ export function createResourceRepository({ database, now = () => Date.now() } = 
       const seen = new Set();
       for (const row of rows) {
         const token = row?.staging_file_token;
-        if (typeof token !== "string" || !/^resource-[A-Za-z0-9_-]{3,80}\\.part$/.test(token) || seen.has(token)) continue;
+        if (typeof token !== "string" || !/^resource-[A-Za-z0-9_-]{3,80}\.part$/.test(token) || seen.has(token)) continue;
         seen.add(token);
         tokens.push(token);
       }
