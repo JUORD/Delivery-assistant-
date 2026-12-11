@@ -193,6 +193,7 @@ internal class SecureHttpTransport(
 
     return mapOf(
       "status" to response.code,
+      "finalUrl" to response.request.url.toString(),
       "headers" to headers,
       "bodyBase64" to okio.ByteString.of(*output.toByteArray()).base64()
     )
