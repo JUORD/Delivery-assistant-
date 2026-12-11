@@ -11,7 +11,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.io.IOException
-import android.util.Base64
 import java.net.InetAddress
 import java.net.UnknownHostException
 import java.util.concurrent.ExecutionException
@@ -111,7 +110,7 @@ class SecureHttpTransportIntegrationTest {
     HttpsHarness().use { harness ->
       harness.server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":"hello"}}]}"""))
       val payload = """{"model":"test-model","messages":[{"role":"user","content":"hello"}]}"""
-      val encoded = Base64.encodeToString(payload.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+      val encoded = okio.ByteString.of(*payload.toByteArray(Charsets.UTF_8)).base64()
       val request = harness.request().toMutableMap().apply {
         this["method"] = "POST"
         this["credentialAlias"] = "openai"
