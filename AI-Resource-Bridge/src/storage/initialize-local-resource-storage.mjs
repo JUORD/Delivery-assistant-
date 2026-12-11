@@ -24,7 +24,9 @@ export async function initializeLocalResourceStorage({ database, storageClient }
   const recovery = createLocalResourceRecoveryService({ repository, storageClient });
   const recoveryResult = await recovery.recover();
   const staleOperationRecovery = await repository.markStaleOperationsFailed();
-  const deletionRecovery = await createCommittedResourceDeletionService({ repository, storageClient }).recoverPendingDeletions();
+  const deletionRecovery = typeof storageClient.deleteCommittedResource === "function"
+    ? await createCommittedResourceDeletionService({ repository, storageClient }).recoverPendingDeletions()
+    : Object.freeze({ checked: 0, deleted: 0, quarantined: 0, pending: 0, available: false });
   const stagingCleanup = typeof storageClient.listStagingFiles === "function" &&
       typeof storageClient.deleteTempFile === "function"
     ? await createStagingCleanupService({ repository, storageClient }).cleanup()
