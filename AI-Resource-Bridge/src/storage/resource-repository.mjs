@@ -224,6 +224,47 @@ export function createResourceRepository({ database, now = () => Date.now() } = 
       return Object.freeze({ localResourceId, state, updatedAt: timestamp });
     },
 
+    async markStaleOperationsFailed({ olderThanMs = 7 * 24 * 60 * 60 * 1000 } = {}) {
+      if (!Number.isSafeInteger(olderThanMs) || olderThanMs < 60 * 60 * 1000 ||
+          olderThanMs > 30 * 24 * 60 * 60 * 1000) {
+        throw new RangeError("Stale operation age is invalid.");
+      }
+      const timestamp = validTime(now());
+      const cutoff = Math.max(0, timestamp - olderThanMs);
+      return transaction(async tx => {
+        const result = await tx.runAsync(
+          `UPDATE download_operations
+           SET state = 'FAILED', error_code = 'STALE_OPERATION_EXPIRED', updated_at = ?
+           WHERE state IN ('AWAITING_APPROVAL', 'DOWNLOADING', 'VERIFYING')
+             AND updated_at <= ?`,
+          timestamp, cutoff
+        );
+        return Object.freeze({
+          failed: Number.isSafeInteger(result?.changes) && result.changes >= 0 ? result.changes : 0,
+          cutoff
+        });
+      });
+    },
+
+    async listProtectedStagingTokens() {
+      const rows = await database.getAllAsync(
+        `SELECT staging_file_token
+         FROM download_operations
+         WHERE state IN ('AWAITING_APPROVAL', 'DOWNLOADING', 'VERIFYING', 'COMMITTING')
+           AND staging_file_token IS NOT NULL
+         ORDER BY staging_file_token ASC`
+      );
+      const tokens = [];
+      const seen = new Set();
+      for (const row of rows) {
+        const token = row?.staging_file_token;
+        if (typeof token !== "string" || !/^resource-[A-Za-z0-9_-]{3,80}\\.part$/.test(token) || seen.has(token)) continue;
+        seen.add(token);
+        tokens.push(token);
+      }
+      return Object.freeze(tokens);
+    },
+
     async listRecoverableCommits() {
       const rows = await database.getAllAsync(
         `SELECT r.local_resource_id, r.relative_path, r.byte_size, r.sha256,
