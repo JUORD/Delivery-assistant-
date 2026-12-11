@@ -258,7 +258,8 @@ internal class SecureHttpTransport(
     val body = if (method == "POST") {
       val encoded = input["bodyBase64"] as? String
         ?: throw IllegalArgumentException("POST request body is required.")
-      require(encoded.length <= MAX_POST_BODY_BASE64 && encoded.length % 4 == 0) {
+      require(encoded.length <= MAX_POST_BODY_BASE64 && encoded.length % 4 == 0 &&
+        encoded.matches(Regex("^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$"))) {
         "POST request body exceeds the allowed limit."
       }
       val decoded = try { Base64.decode(encoded, Base64.DEFAULT) }
