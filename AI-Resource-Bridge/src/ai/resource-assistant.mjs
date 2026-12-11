@@ -26,7 +26,12 @@ function validateHistory(history) {
     }
     if (message.content !== null && typeof message.content !== "string") throw new TypeError("Conversation message content is invalid.");
     if (message.content && message.content.length > 32000) throw new RangeError("Conversation message is too long.");
-    return { role: message.role, content: message.content ?? "" };
+    return {
+      role: message.role,
+      content: message.content ?? "",
+      ...(message.role === "assistant" && Array.isArray(message.tool_calls)
+        ? { tool_calls: message.tool_calls } : {})
+    };
   });
 }
 function serializeToolResult(result) {
@@ -63,9 +68,10 @@ export function createResourceAssistant({
     });
   });
   let history = [];
+  const getHistory = () => Object.freeze(history.map(message => Object.freeze({ ...message })));
 
   return Object.freeze({
-    getHistory() { return Object.freeze(history.map(message => Object.freeze({ ...message }))); },
+    getHistory,
     reset() { history = []; },
     async sendMessage(userText, { signal, onToolEvent } = {}) {
       if (typeof userText !== "string" || userText.trim().length < 1 || userText.length > 32000) {
@@ -86,7 +92,7 @@ export function createResourceAssistant({
           if (!answer.trim()) throw new Error("AI provider returned neither an answer nor a tool call.");
           messages.push({ role: "assistant", content: answer });
           history = messages.slice(1).slice(-MAX_HISTORY_MESSAGES);
-          return Object.freeze({ message: answer, toolCallsExecuted: totalToolCalls, history: this.getHistory() });
+          return Object.freeze({ message: answer, toolCallsExecuted: totalToolCalls, history: getHistory() });
         }
         totalToolCalls += calls.length;
         if (totalToolCalls > MAX_TOOL_CALLS_PER_TURN) throw new Error("AI requested too many tools in one turn.");
