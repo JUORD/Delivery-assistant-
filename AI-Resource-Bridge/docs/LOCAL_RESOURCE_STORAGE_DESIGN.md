@@ -49,6 +49,7 @@ Use `expo-sqlite` when implementation begins. Enable foreign keys and use parame
 - `operation_id TEXT PRIMARY KEY`
 - `candidate_id TEXT NOT NULL`
 - `local_resource_id TEXT`
+- `staging_file_token TEXT` — opaque native staging filename token retained only while the operation is COMMITTING, so startup recovery can retry promotion; never an absolute path.
 - `state TEXT NOT NULL CHECK(state IN ('AWAITING_APPROVAL','DOWNLOADING','VERIFYING','COMMITTING','COMPLETED','FAILED','CANCELLED'))`
 - `expected_extension TEXT NOT NULL`
 - `max_bytes INTEGER NOT NULL`
