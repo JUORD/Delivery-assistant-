@@ -126,7 +126,7 @@ internal class SecureHttpTransport(
           val body = request.body ?: throw IllegalArgumentException("POST request body is required.")
           val apiKey = credentialReader(request.credentialAlias
             ?: throw IllegalArgumentException("Provider credential alias is required."))
-          require(apiKey.length in 16..512 && !apiKey.contains('\\r') && !apiKey.contains('\\n')) {
+          require(apiKey.length in 16..512 && !apiKey.contains('\r') && !apiKey.contains('\n')) {
             "Stored provider credentials are invalid."
           }
           builder.header("Authorization", "Bearer $apiKey")
