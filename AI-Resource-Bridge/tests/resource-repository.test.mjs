@@ -176,3 +176,34 @@ test("recovery query returns extension, MIME, byte cap, and opaque staging token
   assert.match(h.calls[0].sql, /r\.extension, r\.media_type/);
   assert.match(h.calls[0].sql, /o\.max_bytes/);
 });
+
+test("marks only stale pre-commit operations FAILED using a bounded cutoff", async () => {
+  const h = harness({ changes: 3 });
+  const result = await h.repository.markStaleOperationsFailed({ olderThanMs: 60 * 60 * 1000 });
+  assert.deepEqual(result, { failed: 3, cutoff: 0 });
+  const update = h.calls.find(call => call.sql?.includes("STALE_OPERATION_EXPIRED"));
+  assert.match(update.sql, /state IN \('AWAITING_APPROVAL', 'DOWNLOADING', 'VERIFYING'\)/);
+  assert.doesNotMatch(update.sql, /COMMITTING/);
+  assert.deepEqual(update.params, [1000, 0]);
+});
+
+test("rejects unreasonable stale-operation retention windows", async () => {
+  const h = harness();
+  await assert.rejects(h.repository.markStaleOperationsFailed({ olderThanMs: 1 }), /age is invalid/);
+  await assert.rejects(h.repository.markStaleOperationsFailed({ olderThanMs: 31 * 24 * 60 * 60 * 1000 }), /age is invalid/);
+  assert.equal(h.calls.length, 0);
+});
+
+test("returns only valid opaque staging tokens for active and recoverable operations", async () => {
+  const rows = [
+    { staging_file_token: "resource-abc123.part" },
+    { staging_file_token: "resource-abc123.part" },
+    { staging_file_token: "../private.db" },
+    { staging_file_token: null },
+    { staging_file_token: "resource-live123.part" }
+  ];
+  const h = harness({ rows });
+  const result = await h.repository.listProtectedStagingTokens();
+  assert.deepEqual(result, ["resource-abc123.part", "resource-live123.part"]);
+  assert.match(h.calls[0].sql, /AWAITING_APPROVAL.*DOWNLOADING.*VERIFYING.*COMMITTING/);
+});

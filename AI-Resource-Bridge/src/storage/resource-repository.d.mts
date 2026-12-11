@@ -55,6 +55,8 @@ export interface ResourceRepository {
     state: "MISSING" | "QUARANTINED";
     errorCode: string;
   }): Promise<{ readonly localResourceId: string; readonly state: "MISSING" | "QUARANTINED"; readonly updatedAt: number }>;
+  markStaleOperationsFailed(options?: { olderThanMs?: number }): Promise<Readonly<{ failed: number; cutoff: number }>>;
+  listProtectedStagingTokens(): Promise<readonly string[]>;
   listRecoverableCommits(): Promise<readonly Record<string, unknown>[]>;
 }
 export declare function createResourceRepository(options: {

@@ -1,23 +1,45 @@
-# Bounded staging cleanup policy
+# Bounded staging cleanup and stale operation recovery
 
 ## Status
 
-A pure, deterministic cleanup planner is implemented. It is deliberately not a filesystem deleter and is not yet wired into Android startup. The native listing/deletion adapter and operation-state reconciliation remain required before enabling automatic cleanup.
+The Android native staging inventory, token-only deletion adapter, bounded cleanup executor, and startup stale-operation recovery are implemented in this branch. Startup replays `COMMITTING` resources first, expires stale pre-commit operations, plans and executes staging cleanup, then reconciles quota reservations before reporting local storage ready.
 
-## Safety rules
+## Native staging inventory
 
-- Only entries explicitly classified by the native layer as regular files in the dedicated staging directory are eligible.
-- Tokens must match the application-generated `resource-*.part` format. Paths are never accepted.
-- Files younger than the retention window are retained.
-- Tokens referenced by active or recoverable operations must be passed as protected tokens.
-- A bounded batch (default 32, hard maximum 128) prevents cleanup from monopolizing startup.
-- Oldest files are selected first, with deterministic tie-breaking.
-- Committed resources, directories, symlinks/non-regular entries, malformed tokens, and entries outside the native staging listing are excluded.
+Android exposes only metadata for direct children of the app-private staging directory:
 
-## Required native integration
+- opaque generated token matching `resource-<random>.part`;
+- fixed kind `staging-file`;
+- regular-file boolean;
+- last-modified timestamp.
 
-The caller must obtain the staging listing from the native storage module, derive the protected token set from all non-terminal operations (especially COMMITTING), and re-check canonical parent, regular-file status, and token immediately before deletion. A failed deletion is a sanitized per-item result and must not abort unrelated cleanup. Never pass arbitrary paths from JavaScript to native deletion.
+It never returns absolute paths, file contents, arbitrary names, or committed-resource locations. Native enumeration ignores entries that fail canonical parent/name checks and caps returned metadata at 4096 entries in deterministic oldest-first order. Symbolic links and path escapes are excluded. The deletion API repeats token and canonical path checks and refuses to delete directories or symlinks.
 
-## Important limitation
+## Cleanup policy
 
-This planner does not prove that a staging file is orphaned. It only identifies old candidates after the caller supplies authoritative native metadata and protected operation tokens. Do not schedule deletion until reconciliation and native revalidation are implemented.
+- Retention age: 7 days.
+- Default deletion batch: 32 files.
+- Maximum configured batch: 128 files.
+- Only regular staging files with valid opaque tokens are eligible.
+- Active and recoverable operation tokens are protected.
+- The planner sorts oldest first and deterministically breaks ties by token.
+- Native deletion revalidates each token immediately before unlinking.
+- A failed deletion is reported and retried by a later startup; it does not block the remaining bounded batch.
+- Committed resources are outside this API and cannot be deleted by staging cleanup.
+
+The cleanup service fails closed if the SQLite protection query or native inventory fails. It does not guess paths or fall back to broad directory deletion.
+
+## Stale operation recovery
+
+At startup, after replaying `COMMITTING` rows, operations in `AWAITING_APPROVAL`, `DOWNLOADING`, or `VERIFYING` whose last update is at least seven days old are moved to `FAILED` with the sanitized error code `STALE_OPERATION_EXPIRED`. `COMMITTING` is deliberately excluded because it may be the only metadata capable of recovering a verified file after an interrupted rename.
+
+Quota reconciliation runs after this transition and releases reservations for failed operations. Tokens still attached to any active/recoverable operation are excluded from cleanup.
+
+## Limits and non-goals
+
+- This is bounded cleanup of app-private staging files, not deletion of saved resources.
+- It does not measure free device storage.
+- It is not antivirus scanning or full GLB/image parsing.
+- It does not clean arbitrary cache files or user documents.
+- The 4096-entry inventory cap means a very large staging directory is processed over multiple app launches.
+- Device-level Android filesystem behavior still requires real-device testing.

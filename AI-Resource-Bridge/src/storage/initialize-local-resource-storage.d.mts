@@ -7,11 +7,22 @@ import type { StorageQuotaManager } from "./storage-quota-manager.mjs";
 export interface InitializedLocalResourceStorage {
   readonly repository: ResourceRepository;
   readonly recoveryResult: ResourceRecoveryResult;
+  readonly staleOperationRecovery: Readonly<{ failed: number; cutoff: number }>;
+  readonly stagingCleanup: Readonly<{
+    available?: false;
+    reason?: string;
+    inspected?: number;
+    eligible?: number;
+    deleted?: number;
+    failed?: number;
+    skippedEligible?: number;
+    protected?: number;
+  }>;
   readonly quotaManager: StorageQuotaManager;
   readonly quotaReconciliation: Readonly<{ committed: number; released: number }>;
   readonly ready: true;
 }
 export declare function initializeLocalResourceStorage(options: {
   database: ExpoSQLiteDatabaseLike;
-  storageClient: Pick<NativeResourceStorageClient, "promoteTempFile">;
+  storageClient: Pick<NativeResourceStorageClient, "promoteTempFile"> & Partial<Pick<NativeResourceStorageClient, "listStagingFiles" | "deleteTempFile">>;
 }): Promise<InitializedLocalResourceStorage>;

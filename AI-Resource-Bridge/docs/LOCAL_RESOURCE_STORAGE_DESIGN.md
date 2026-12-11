@@ -2,7 +2,7 @@
 
 ## Status
 
-Partially implemented foundation. Expo SDK 58 compatible `expo-sqlite` and `expo-file-system` dependencies, the version-1 migration, a typed SQLite repository, an approval-to-promotion coordinator, and Android app-private atomic promotion are implemented. A recovery service now replays `COMMITTING` rows, and native promotion is idempotent when the rename completed but the SQLite `AVAILABLE` transaction did not. The Android app startup now runs the schema migration and recovery pass before reporting local storage ready. Verified lookup also checks file containment, signature, size, and SHA-256, and moves missing/corrupt rows out of `AVAILABLE`. SQLite quota reservations are now initialized at startup, reserved before the approved download, committed after the resource becomes `AVAILABLE`, and reconciled after startup recovery. Bounded file deletion, interrupted-operation reservation cleanup, deletion reconciliation, and a consumer-safe content handle remain outstanding. Do not treat this foundation as a production-complete local-resource library.
+Partially implemented foundation. Expo SDK 58 compatible `expo-sqlite` and `expo-file-system` dependencies, the version-1 migration, a typed SQLite repository, an approval-to-promotion coordinator, and Android app-private atomic promotion are implemented. A recovery service now replays `COMMITTING` rows, and native promotion is idempotent when the rename completed but the SQLite `AVAILABLE` transaction did not. The Android app startup now runs the schema migration and recovery pass before reporting local storage ready. Verified lookup also checks file containment, signature, size, and SHA-256, and moves missing/corrupt rows out of `AVAILABLE`. SQLite quota reservations are now initialized at startup, reserved before the approved download, committed after the resource becomes `AVAILABLE`, and reconciled after startup recovery. Bounded staging-file deletion and stale pre-commit operation recovery are now implemented: startup protects active/COMMITTING tokens, fails pre-commit operations older than seven days, and deletes only old regular staging files through the native token-validated API. Deletion reconciliation for committed resources and a consumer-safe content handle remain outstanding. Do not treat this foundation as a production-complete local-resource library.
 
 ## Goals
 
@@ -16,15 +16,15 @@ Partially implemented foundation. Expo SDK 58 compatible `expo-sqlite` and `expo
 
 Use an app-private directory with separate staging and committed areas:
 
-- `cache/resource-downloads/staging/`: temporary in-progress files; never returned by `get_local_resource`.
-- `files/resources/`: committed files; only files with a matching `AVAILABLE` database row are visible.
-- `files/resources/.quarantine/`: files whose metadata, signature, or integrity state is uncertain.
+- `cacheDir/delivery-assistant/resource-downloads/`: native temporary staging files; never returned by `get_local_resource`.
+- `filesDir/delivery-assistant/resources/`: committed files; only files with a matching `AVAILABLE` database row are visible.
+- `filesDir/delivery-assistant/resources/.quarantine/`: files whose metadata, signature, or integrity state is uncertain.
 
 Generate filenames from an application-owned random local resource ID, not from remote filenames or URL paths. Keep the original display name only as sanitized metadata. Do not use external/shared storage for this pipeline.
 
 ## SQLite metadata model
 
-Use `expo-sqlite` when implementation begins. Enable foreign keys and use parameterized statements. Suggested tables:
+The implementation uses `expo-sqlite`, enables foreign keys, and uses parameterized statements. The current tables are:
 
 ### `resources`
 
@@ -88,7 +88,7 @@ If the process stops between steps 6 and 8, `createLocalResourceRecoveryService`
 ## Cleanup and quotas
 
 - Enforce a total app-private storage quota with SQLite reservations before download, plus the native per-download size limit during streaming. The current reservation ledger is application quota accounting, not device free-space measurement.
-- Expire stale staging files and terminal operation records using explicit retention windows.
+- Expire stale pre-commit operations after seven days and delete old regular staging files using a bounded native listing/deletion API. COMMITTING tokens are protected for recovery.
 - Never delete an `AVAILABLE` file as ordinary staging cleanup.
 - For deletion, mark `DELETE_PENDING`, delete the file, then delete/update the metadata row. Reconcile interrupted deletions on startup.
 - Keep cleanup bounded per launch so a large stale directory cannot block app startup.
@@ -111,6 +111,8 @@ If the process stops between steps 6 and 8, `createLocalResourceRecoveryService`
 - Successful stream → validation → promotion → SQLite `AVAILABLE`.
 - Process interruption at every state transition and deterministic startup recovery.
 - Staging cleanup never removes committed resources.
+- Native staging listing excludes symlinks/path escapes, returns metadata only, and caps each inventory at 4096 entries; deletion revalidates the opaque token and canonical path.
+- Startup order: recover COMMITTING rows → fail stale AWAITING_APPROVAL/DOWNLOADING/VERIFYING operations → bounded staging cleanup → quota reservation reconciliation.
 - No partial file is returned by local lookup.
 - Duplicate names and concurrent downloads receive unique local IDs and filenames.
 - Path traversal, absolute path, symlink, and canonical-path escape attempts are rejected.
@@ -124,11 +126,11 @@ If the process stops between steps 6 and 8, `createLocalResourceRecoveryService`
 
 1. [Partially complete] Add and pin `expo-sqlite` compatible with the project's Expo SDK and implement the version-1 schema migration.
 2. [Partially complete] Add schema migrations and typed repository methods for operation creation, conditional state transitions, commit preparation, AVAILABLE promotion metadata, and recovery queries.
-3. [Partially complete] Implement the Android native promotion primitive and app-private path validation. The application-level storage adapter and safe path resolver remain to be completed.
+3. [Partially complete] Implement the Android native promotion primitive and app-private path validation. The application-level adapter validates opaque identifiers and metadata; the Android module enforces app-private canonical paths.
 4. [Partially complete] Native streaming writes into a controlled staging directory and returns opaque staging tokens; a native promotion method now moves validated files into the private resources directory.
 5. [Partially complete] Implement the recoverable promotion state machine and idempotent recovery for the rename/SQLite gap.
 6. [Partially complete] Connect the trusted approval callback to the gate, consume immediately before download, and coordinate download/verification/promotion/AVAILABLE transitions.
-7. [Partially complete] Invoke schema migration, quota ledger initialization, resource recovery, and quota reconciliation automatically during app startup. Bounded deletion and deletion reconciliation remain.
+7. [Partially complete] Invoke schema migration, quota ledger initialization, resource recovery, stale pre-commit operation expiry, bounded native staging cleanup, and quota reconciliation automatically during app startup. Deletion reconciliation for committed resources remains.
 8. Add Android device tests for process death, disk errors, rename behavior, and concurrent downloads.
 
 ## Security boundary

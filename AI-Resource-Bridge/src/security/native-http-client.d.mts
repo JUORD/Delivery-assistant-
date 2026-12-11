@@ -8,10 +8,18 @@ export interface ExpoSecureHttpModule {
   }>;
   downloadToTempFile(request: NativeFileDownloadRequest): Promise<NativeFileDownloadResponse>;
   deleteTempFile(token: string): boolean;
+  listStagingFiles(): Promise<readonly NativeStagingEntry[]>;
   cancel(requestId: string): void;
   createApprovalToken(): string;
   promoteTempFile(request: NativeResourcePromotionRequest): Promise<NativeResourcePromotionResponse>;
   verifyCommittedResource(request: NativeResourceVerificationRequest): Promise<NativeResourceVerificationResponse>;
+}
+
+export interface NativeStagingEntry {
+  readonly token: string;
+  readonly kind: "staging-file";
+  readonly isRegularFile: boolean;
+  readonly modifiedAt: number;
 }
 
 export type NativeFileDownloadRequest = NativeSingleHopRequest & {
@@ -62,6 +70,8 @@ export interface NativeResourcePromotionResponse {
 export interface NativeResourceStorageClient {
   promoteTempFile(request: NativeResourcePromotionRequest): Promise<NativeResourcePromotionResponse>;
   verifyCommittedResource(request: NativeResourceVerificationRequest): Promise<NativeResourceVerificationResponse>;
+  listStagingFiles(): Promise<readonly NativeStagingEntry[]>;
+  deleteTempFile(token: string): boolean;
 }
 
 export declare function createNativeResourceStorageClient(
