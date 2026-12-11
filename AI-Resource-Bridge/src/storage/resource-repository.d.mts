@@ -17,6 +17,21 @@ export interface CommittingResourceInput {
   readonly sha256: string;
   readonly relativePath: string;
 }
+export interface AvailableResourceRecord {
+  readonly local_resource_id: string;
+  readonly candidate_id: string;
+  readonly source_id: string;
+  readonly source_url: string;
+  readonly display_name: string;
+  readonly media_type: string;
+  readonly extension: ResourceExtension;
+  readonly byte_size: number;
+  readonly sha256: string;
+  readonly relative_path: string;
+  readonly created_at: number;
+  readonly updated_at: number;
+  readonly verified_at: number;
+}
 export interface ResourceRepository {
   createOperation(input: ResourceOperationInput): Promise<{
     readonly operationId: string; readonly candidateId: string;
@@ -34,7 +49,7 @@ export interface ResourceRepository {
     readonly operationId: string; readonly localResourceId: string;
     readonly state: "AVAILABLE"; readonly updatedAt: number;
   }>;
-  getAvailableResource(localResourceId: string): Promise<Record<string, unknown> | null>;
+  getAvailableResource(localResourceId: string): Promise<AvailableResourceRecord | null>;
   markUnavailable(input: {
     localResourceId: string;
     state: "MISSING" | "QUARANTINED";
