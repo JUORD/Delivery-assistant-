@@ -424,3 +424,22 @@ export function createNativeResourceStorageClient(nativeModule) {
     }
   });
 }
+
+
+/** Creates a bounded DNS resolver backed by Android's native resolver. */
+export function createNativeDnsResolver(nativeModule) {
+  if (!nativeModule || typeof nativeModule.resolveHost !== "function") {
+    throw new TypeError("The native DNS resolver is unavailable.");
+  }
+  return async function resolveHost(hostname) {
+    if (typeof hostname !== "string" || hostname.length < 1 || hostname.length > 253) {
+      throw new TypeError("DNS hostname is invalid.");
+    }
+    const addresses = await nativeModule.resolveHost(hostname);
+    if (!Array.isArray(addresses) || addresses.length < 1 || addresses.length > 32 ||
+        addresses.some(address => typeof address !== "string" || !address || address.length > 45)) {
+      throw new TypeError("Native DNS resolution returned an invalid address list.");
+    }
+    return Object.freeze([...new Set(addresses)]);
+  };
+}

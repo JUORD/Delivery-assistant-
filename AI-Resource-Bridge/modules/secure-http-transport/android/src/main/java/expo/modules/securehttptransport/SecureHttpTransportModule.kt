@@ -3,6 +3,8 @@ package expo.modules.securehttptransport
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
+import java.net.Inet4Address
+import java.net.InetAddress
 
 class SecureHttpTransportModule : Module() {
   private val transport = SecureHttpTransport()
@@ -32,6 +34,10 @@ class SecureHttpTransportModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("SecureHttpTransport")
+
+    AsyncFunction("resolveHost") { hostname: String ->
+      PublicIpv4Resolver.resolve(hostname) { InetAddress.getAllByName(it).toList() }
+    }
 
     AsyncFunction("executeOnce") { request: Map<String, Any?> ->
       transport.executeOnce(request)
