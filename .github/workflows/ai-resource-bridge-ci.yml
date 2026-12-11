@@ -117,7 +117,7 @@ jobs:
         run: |
           APK="android/app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
-          unzip -l "$APK" | grep -E 'assets/index\\.android\\.bundle|assets/index\\.android\\.bundle\\.hbc'
+          unzip -Z1 "$APK" | grep -E '^assets/index\.android\.bundle(\.hbc)?$'
       - name: Upload installable Android APK with bundled JavaScript
         uses: actions/upload-artifact@v4
         with:
