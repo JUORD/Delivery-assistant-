@@ -129,11 +129,11 @@ npm run android
 
 ## تثبيت نسخة Android التجريبية
 
-ينشئ GitHub Actions ملف APK تجريبيًا بعد نجاح تجميع Android واختبارات Kotlin، ويرفعه كـ artifact باسم `delivery-assistant-debug-apk` لمدة 7 أيام.
+ينشئ GitHub Actions ملف APK تجريبيًا بعد نجاح تجميع Android واختبارات Kotlin، ويرفعه كـ artifact باسم `delivery-assistant-installable-apk` لمدة 7 أيام.
 
 1. افتح تبويب **Actions** في المستودع.
 2. افتح أحدث تشغيل ناجح لسير عمل **AI Resource Bridge CI** على فرع طلب التغيير.
-3. من قسم **Artifacts** نزّل `delivery-assistant-debug-apk`.
-4. فك ضغط الملف وثبّت `app-debug.apk` على جهاز Android.
+3. من قسم **Artifacts** نزّل `delivery-assistant-installable-apk`.
+4. فك ضغط الملف وثبّت `app-release.apk` على جهاز Android. هذه النسخة تضمّن حزمة JavaScript داخل APK ولا تحتاج إلى Metro أو اتصال بالحاسوب.
 
-هذه نسخة Debug للاختبار وليست إصدارًا إنتاجيًا موقّعًا للنشر. لا تثبّت APK من تشغيل فاشل أو من SHA أقدم من آخر تعديل.
+هذه نسخة Release تجريبية موقّعة بمفتاح Debug للاختبار فقط، وليست إصدارًا إنتاجيًا للنشر. لا تثبّت APK من تشغيل فاشل أو من SHA أقدم من آخر تعديل.
