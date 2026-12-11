@@ -155,7 +155,9 @@ export default function App() {
       setSearchResults(result.candidates);
       setSearchStatus(result.candidates.length > 0
         ? `عُثر على ${result.candidates.length} نتيجة. الترخيص يحتاج مراجعة قبل الاستخدام.`
-        : "لم تظهر نتائج مطابقة. جرّب وصفًا آخر.");
+        : result.errors.length > 0
+          ? `تعذر الوصول إلى مصدر البحث (${result.errors.join("، ")}). تحقق من الاتصال ثم أعد المحاولة.`
+          : "اكتمل الاتصال بالمصدر دون نتائج مطابقة. جرّب وصفًا آخر.");
     } catch {
       setSearchStatus("تعذر البحث الآمن. تحقق من اتصال الإنترنت ثم أعد المحاولة.");
     } finally {
