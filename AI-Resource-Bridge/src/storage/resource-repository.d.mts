@@ -35,6 +35,11 @@ export interface ResourceRepository {
     readonly state: "AVAILABLE"; readonly updatedAt: number;
   }>;
   getAvailableResource(localResourceId: string): Promise<Record<string, unknown> | null>;
+  markUnavailable(input: {
+    localResourceId: string;
+    state: "MISSING" | "QUARANTINED";
+    errorCode: string;
+  }): Promise<{ readonly localResourceId: string; readonly state: "MISSING" | "QUARANTINED"; readonly updatedAt: number }>;
   listRecoverableCommits(): Promise<readonly Record<string, unknown>[]>;
 }
 export declare function createResourceRepository(options: {
