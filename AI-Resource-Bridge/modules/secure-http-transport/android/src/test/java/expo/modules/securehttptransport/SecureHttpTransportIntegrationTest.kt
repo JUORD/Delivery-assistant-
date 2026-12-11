@@ -118,7 +118,7 @@ class SecureHttpTransportIntegrationTest {
         this["bodyBase64"] = encoded
         this["headers"] = mapOf(
           "Accept" to "application/json",
-          "Content-Type" to "application/json; charset=utf-8"
+          "Content-Type" to "application/json"
         )
       }
 
