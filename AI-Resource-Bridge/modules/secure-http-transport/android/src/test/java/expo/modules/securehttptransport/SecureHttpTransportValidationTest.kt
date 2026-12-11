@@ -90,7 +90,7 @@ class SecureHttpTransportValidationTest {
 
   @Test
   fun rejectsUnsupportedHttpMethod() = rejects {
-    it["method"] = "POST"
+    it["method"] = "PATCH"
   }
 
   @Test
