@@ -72,7 +72,7 @@ export default function App() {
       });
       if (!active) return;
       setInitializedStorage(initialized);
-      const guard = createSafeUrlGuard({ resolveHost: nativeDnsResolver });
+      const guard = createSafeUrlGuard({ resolveHost: async hostname => [...await nativeDnsResolver(hostname)] });
       const approvalGate = createDownloadApprovalGate({ tokenFactory: nativeApprovalTokenFactory });
       const approvedExecutor = createApprovedDownloadExecutor({
         gate: approvalGate,
@@ -83,7 +83,7 @@ export default function App() {
         repository: initialized.repository,
         executor: approvedExecutor,
         storageClient: nativeResourceStorageClient,
-        cleanupTempFile: token => nativeFileDownloadClient.deleteTempFile(token),
+        cleanupTempFile: token => { nativeFileDownloadClient.deleteTempFile(token); },
         idFactory: kind => `${kind === "operation" ? "op" : "local"}-${nativeApprovalTokenFactory()}`,
         quotaManager: initialized.quotaManager
       }));
