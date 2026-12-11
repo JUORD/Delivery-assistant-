@@ -23,7 +23,7 @@ export interface ApprovedTemporaryDownload {
 
 export interface ApprovedDownloadExecutor {
   /** Call only from the explicit trusted UI approval callback. Redirects fail closed. */
-  approveAndDownload(binding: DownloadApprovalBinding): Promise<ApprovedTemporaryDownload>;
+  approveAndDownload(binding: DownloadApprovalBinding, hooks?: { onApprovalConsumed?: (timestamp: number) => void | Promise<void> }): Promise<ApprovedTemporaryDownload>;
 }
 
 export declare function createApprovedDownloadExecutor(options: {
