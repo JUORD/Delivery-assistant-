@@ -1,6 +1,7 @@
 package expo.modules.securehttptransport
 
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SecureHttpTransportValidationTest {
@@ -155,10 +156,17 @@ class SecureHttpTransportValidationTest {
       this["method"] = "POST"
       this["credentialAlias"] = "openai"
       this["bodyBase64"] = "e30="
-      this["headers"] = mapOf("Authorization" to "Bearer caller-secret")
+      this["headers"] = mapOf(
+        "Accept" to "application/json",
+        "Content-Type" to "application/json",
+        "Authorization" to "Bearer caller-secret"
+      )
     }
-    assertThrows(IllegalArgumentException::class.java) {
+    try {
       transport.executeOnce(request)
+      throw AssertionError("Caller-supplied Authorization must be rejected.")
+    } catch (error: IllegalArgumentException) {
+      assertTrue(error.message?.contains("Request header is not allowed.") == true)
     }
   }
 
