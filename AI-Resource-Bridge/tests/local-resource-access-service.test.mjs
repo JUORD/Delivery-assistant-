@@ -18,7 +18,7 @@ function setup(overrides = {}) {
   const native = {
     async createResourceAccessGrant(input) {
       calls.push(["create", input]);
-      return { accessToken: "A".repeat(40), expiresAt: time + 60_000 };
+      return { accessToken: "A".repeat(40), expiresAt: time + 300_000 };
     },
     async readResourceChunk(input) {
       calls.push(["read", input]);
@@ -45,7 +45,7 @@ test("creates an opaque read-only handle without returning paths or native token
   assert.equal("relativePath" in handle, false);
   assert.equal("sourceUrl" in handle, false);
   assert.equal(calls[0][0], "create");
-  assert.equal(calls[0][1].requestedTtlMs, 60_000);
+  assert.equal(calls[0][1].requestedTtlMs, 300_000);
 });
 
 test("reads bounded sequential chunks and revokes the native grant at EOF", async () => {
@@ -70,7 +70,7 @@ test("rejects oversized chunks and non-sequential offsets before native reads", 
 test("expires handles and revokes their native grants", async () => {
   const { service, calls, setTime } = setup();
   await service.createHandle(resource.localResourceId);
-  setTime(161_000);
+  setTime(401_000);
   await assert.rejects(service.readChunk("handle-abcdefghijklmnop", 0, 1), /expired/);
   assert.equal(calls.filter(call => call[0] === "revoke").length, 1);
 });
