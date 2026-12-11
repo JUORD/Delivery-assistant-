@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createStorageQuotaManager } from "../src/storage/storage-quota-manager.mjs";
 
-function databaseHarness({ used = 0, reserved = 0, completedOperationIds = [], failedOperationIds = [] } = {}) {
+function databaseHarness({ used = 0, reserved = 0, completedOperationIds = [], failedOperationIds = [], missingOperationIds = [] } = {}) {
   const reservations = new Map();
   const resources = used;
   const db = {
@@ -26,6 +26,14 @@ function databaseHarness({ used = 0, reserved = 0, completedOperationIds = [], f
             return { changes: 1 };
           }
           if (sql.startsWith("UPDATE")) {
+            if (sql.includes("r.state = 'MISSING'")) {
+              let changes = 0;
+              for (const id of missingOperationIds) {
+                const r = reservations.get(id);
+                if (r?.state === "RESERVED") { r.state = "RELEASED"; changes += 1; }
+              }
+              return { changes };
+            }
             if (sql.includes("SELECT o.operation_id")) {
               let changes = 0;
               for (const id of completedOperationIds) {
@@ -155,3 +163,14 @@ test("startup reconciliation leaves in-flight reservations untouched", async () 
   assert.deepEqual(await quota.reconcile({ now: 100 }), { committed: 0, released: 0 });
   assert.equal(reservations.get("operation-003").state, "RESERVED");
 });
+
+
+test("startup reconciliation releases reservations for completed resources already deleted before quota commit", async () => {
+  const { db, reservations } = databaseHarness({ missingOperationIds: ["operation-004"] });
+  const quota = createStorageQuotaManager({ database: db, quotaBytes: 1000 });
+  await quota.reserve({ operationId: "operation-004", bytes: 200 });
+  const result = await quota.reconcile({ now: 101 });
+  assert.deepEqual(result, { committed: 0, released: 1 });
+  assert.equal(reservations.get("operation-004").state, "RELEASED");
+});
+
