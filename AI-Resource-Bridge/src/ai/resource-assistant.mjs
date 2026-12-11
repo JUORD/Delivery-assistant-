@@ -13,7 +13,7 @@ const DEFAULT_SYSTEM_PROMPT = [
   "Never request, invent, reveal, or infer filesystem paths, private app storage locations, API keys, or credential values.",
   "A local resource handle grants read-only access to one verified file for a short time; it is not general device access.",
   "If a tool fails, explain the limitation without exposing internal errors or secrets."
-].join("\\n");
+].join("\n");
 
 function validateHistory(history) {
   if (!Array.isArray(history) || history.length > MAX_HISTORY_MESSAGES) throw new TypeError("Conversation history is invalid.");
@@ -68,7 +68,15 @@ export function createResourceAssistant({
     });
   });
   let history = [];
-  const getHistory = () => Object.freeze(history.map(message => Object.freeze({ ...message })));
+  const getHistory = () => Object.freeze(history.map(message => Object.freeze({
+    ...message,
+    ...(Array.isArray(message.tool_calls) ? {
+      tool_calls: Object.freeze(message.tool_calls.map(call => Object.freeze({
+        ...call,
+        function: Object.freeze({ ...call.function })
+      })))
+    } : {})
+  })));
 
   return Object.freeze({
     getHistory,
@@ -96,8 +104,20 @@ export function createResourceAssistant({
         }
         totalToolCalls += calls.length;
         if (totalToolCalls > MAX_TOOL_CALLS_PER_TURN) throw new Error("AI requested too many tools in one turn.");
-        const assistantMessage = completion.rawAssistantMessage ??
-          { role: "assistant", ...(completion.message ? { content: completion.message } : {}) };
+        // Rebuild the continuation message only from validated calls. Never
+        // forward provider-supplied raw tool-call objects or extra properties.
+        const assistantMessage = {
+          role: "assistant",
+          content: typeof completion.message === "string" ? completion.message : null,
+          tool_calls: calls.map(call => ({
+            id: call.id,
+            type: "function",
+            function: {
+              name: call.name,
+              arguments: JSON.stringify(call.arguments)
+            }
+          }))
+        };
         messages.push(assistantMessage);
         for (const call of calls) {
           if (signal?.aborted) throw new Error("AI request was cancelled.");
