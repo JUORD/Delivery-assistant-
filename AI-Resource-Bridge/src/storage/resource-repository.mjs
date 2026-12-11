@@ -83,6 +83,12 @@ export function createResourceRepository({ database, now = () => Date.now() } = 
       const timestamp = validTime(now());
       if (errorCode !== null) requiredString(errorCode, "Error code", 64);
       if (approvalConsumedAt !== null) validTime(approvalConsumedAt);
+      if (from === "AWAITING_APPROVAL" && to === "DOWNLOADING" && approvalConsumedAt === null) {
+        throw new TypeError("A consumed user approval timestamp is required before downloading.");
+      }
+      if (!(from === "AWAITING_APPROVAL" && to === "DOWNLOADING") && approvalConsumedAt !== null) {
+        throw new TypeError("Approval consumption time is only valid when entering DOWNLOADING.");
+      }
       const result = await database.runAsync(
         `UPDATE download_operations
          SET state = ?, updated_at = ?, error_code = ?,
@@ -102,9 +108,29 @@ export function createResourceRepository({ database, now = () => Date.now() } = 
       const sourceId = requiredString(resource?.sourceId, "Source ID", 128);
       const sourceUrl = requiredString(resource?.sourceUrl, "Source URL", 2048);
       const displayName = requiredString(resource?.displayName, "Display name", 256);
+      if (/[\\/\\\\\\u0000-\\u001f\\u007f]/.test(displayName) || displayName === "." || displayName === "..") {
+        throw new TypeError("Display name contains unsafe characters.");
+      }
       const mediaType = requiredString(resource?.mediaType, "Media type", 128);
       const extension = resource?.extension;
       if (!EXTENSIONS.has(extension)) throw new TypeError("Resource extension is not supported.");
+      const expectedMediaTypes = {
+        glb: new Set(["model/gltf-binary", "application/octet-stream"]),
+        png: new Set(["image/png"]),
+        jpg: new Set(["image/jpeg"]),
+        jpeg: new Set(["image/jpeg"])
+      };
+      if (!expectedMediaTypes[extension].has(mediaType.toLowerCase())) {
+        throw new TypeError("Resource media type does not match its extension.");
+      }
+      let parsedSourceUrl;
+      try { parsedSourceUrl = new URL(sourceUrl); } catch {
+        throw new TypeError("Source URL is invalid.");
+      }
+      if (parsedSourceUrl.protocol !== "https:" || parsedSourceUrl.username ||
+          parsedSourceUrl.password || parsedSourceUrl.hash || parsedSourceUrl.port) {
+        throw new TypeError("Source URL does not meet the secure provenance policy.");
+      }
       if (!Number.isSafeInteger(resource?.byteSize) || resource.byteSize < 1 || resource.byteSize > MAX_BYTES) {
         throw new RangeError("Resource byte size is invalid.");
       }
