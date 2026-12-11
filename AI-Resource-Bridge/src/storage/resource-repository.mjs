@@ -209,6 +209,21 @@ export function createResourceRepository({ database, now = () => Date.now() } = 
       return row ? Object.freeze({ ...row }) : null;
     },
 
+    async markUnavailable({ localResourceId, state, errorCode }) {
+      if (!RESOURCE_ID.test(localResourceId ?? "") || !["MISSING", "QUARANTINED"].includes(state)) {
+        throw new TypeError("Resource unavailable transition is invalid.");
+      }
+      requiredString(errorCode, "Error code", 64);
+      const timestamp = validTime(now());
+      const result = await database.runAsync(
+        `UPDATE resources SET state = ?, updated_at = ?, last_error_code = ?
+         WHERE local_resource_id = ? AND state = 'AVAILABLE'`,
+        state, timestamp, errorCode, localResourceId
+      );
+      assertChanges(result, "Resource is not AVAILABLE or changed concurrently.");
+      return Object.freeze({ localResourceId, state, updatedAt: timestamp });
+    },
+
     async listRecoverableCommits() {
       const rows = await database.getAllAsync(
         `SELECT r.local_resource_id, r.relative_path, r.byte_size, r.sha256,
