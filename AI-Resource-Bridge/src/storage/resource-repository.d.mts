@@ -32,6 +32,19 @@ export interface AvailableResourceRecord {
   readonly updated_at: number;
   readonly verified_at: number;
 }
+export interface AvailableLibraryResourceRecord {
+  readonly local_resource_id: string;
+  readonly candidate_id: string;
+  readonly source_id: string;
+  readonly display_name: string;
+  readonly media_type: string;
+  readonly extension: ResourceExtension;
+  readonly byte_size: number;
+  readonly sha256: string;
+  readonly created_at: number;
+  readonly updated_at: number;
+  readonly verified_at: number;
+}
 export interface ResourceRepository {
   createOperation(input: ResourceOperationInput): Promise<{
     readonly operationId: string; readonly candidateId: string;
@@ -49,7 +62,7 @@ export interface ResourceRepository {
     readonly operationId: string; readonly localResourceId: string;
     readonly state: "AVAILABLE"; readonly updatedAt: number;
   }>;
-  listAvailableResources(): Promise<readonly AvailableResourceRecord[]>;
+  listAvailableResources(): Promise<readonly AvailableLibraryResourceRecord[]>;
   getAvailableResource(localResourceId: string): Promise<AvailableResourceRecord | null>;
   markUnavailable(input: {
     localResourceId: string;
