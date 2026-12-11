@@ -24,7 +24,7 @@ Generate filenames from an application-owned random local resource ID, not from 
 
 ## SQLite metadata model
 
-Use `expo-sqlite` when implementation begins. Enable foreign keys and use parameterized statements. Suggested tables:
+The implementation uses `expo-sqlite`, enables foreign keys, and uses parameterized statements. The current tables are:
 
 ### `resources`
 
@@ -126,11 +126,11 @@ If the process stops between steps 6 and 8, `createLocalResourceRecoveryService`
 
 1. [Partially complete] Add and pin `expo-sqlite` compatible with the project's Expo SDK and implement the version-1 schema migration.
 2. [Partially complete] Add schema migrations and typed repository methods for operation creation, conditional state transitions, commit preparation, AVAILABLE promotion metadata, and recovery queries.
-3. [Partially complete] Implement the Android native promotion primitive and app-private path validation. The application-level storage adapter and safe path resolver remain to be completed.
+3. [Partially complete] Implement the Android native promotion primitive and app-private path validation. The application-level adapter validates opaque identifiers and metadata; the Android module enforces app-private canonical paths.
 4. [Partially complete] Native streaming writes into a controlled staging directory and returns opaque staging tokens; a native promotion method now moves validated files into the private resources directory.
 5. [Partially complete] Implement the recoverable promotion state machine and idempotent recovery for the rename/SQLite gap.
 6. [Partially complete] Connect the trusted approval callback to the gate, consume immediately before download, and coordinate download/verification/promotion/AVAILABLE transitions.
-7. [Partially complete] Invoke schema migration, quota ledger initialization, resource recovery, and quota reconciliation automatically during app startup. Bounded deletion and deletion reconciliation remain.
+7. [Partially complete] Invoke schema migration, quota ledger initialization, resource recovery, stale pre-commit operation expiry, bounded native staging cleanup, and quota reconciliation automatically during app startup. Deletion reconciliation for committed resources remains.
 8. Add Android device tests for process death, disk errors, rename behavior, and concurrent downloads.
 
 ## Security boundary
