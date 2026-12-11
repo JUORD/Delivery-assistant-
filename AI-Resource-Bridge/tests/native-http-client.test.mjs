@@ -194,6 +194,17 @@ test("adapts atomic native promotion without exposing an absolute filesystem pat
         validatedExtension: request.extension,
         contentType: request.contentType
       };
+    },
+    async verifyCommittedResource(request) {
+      return {
+        state: "AVAILABLE",
+        localResourceId: request.localResourceId,
+        relativePath: `resources/${request.localResourceId}.${request.extension}`,
+        byteCount: request.expectedByteCount,
+        sha256: request.expectedSha256,
+        validatedExtension: request.extension,
+        contentType: request.contentType
+      };
     }
   };
   const { createNativeResourceStorageClient } = await import("../src/security/native-http-client.mjs");
@@ -226,6 +237,7 @@ test("rejects unsafe promotion inputs and mismatched native promotion results", 
   };
   let called = false;
   const client = createNativeResourceStorageClient({
+    async verifyCommittedResource() { return { state: "MISSING", localResourceId: valid.localResourceId }; },
     async promoteTempFile(request) {
       called = true;
       return {
@@ -241,4 +253,55 @@ test("rejects unsafe promotion inputs and mismatched native promotion results", 
   await assert.rejects(client.promoteTempFile({ ...valid, tempFileToken: "../secret" }), /request is invalid/);
   assert.equal(called, false);
   await assert.rejects(client.promoteTempFile(valid), /response is invalid/);
+});
+
+
+test("verifies committed resource metadata through native integrity check", async () => {
+  const { createNativeResourceStorageClient } = await import("../src/security/native-http-client.mjs");
+  let called = false;
+  const client = createNativeResourceStorageClient({
+    async promoteTempFile() { throw new Error("not used"); },
+    async verifyCommittedResource(request) {
+      called = true;
+      return {
+        state: "AVAILABLE",
+        localResourceId: request.localResourceId,
+        relativePath: `resources/${request.localResourceId}.${request.extension}`,
+        byteCount: request.expectedByteCount,
+        sha256: request.expectedSha256,
+        validatedExtension: request.extension,
+        contentType: request.contentType
+      };
+    }
+  });
+  const result = await client.verifyCommittedResource({
+    localResourceId: "local-abcdefghijklmnop",
+    extension: "png",
+    contentType: "image/png",
+    expectedByteCount: 24,
+    expectedSha256: "b".repeat(64)
+  });
+  assert.equal(called, true);
+  assert.equal(result.state, "AVAILABLE");
+  assert.equal(result.relativePath, "resources/local-abcdefghijklmnop.png");
+});
+
+test("passes MISSING and QUARANTINED states without inventing file metadata", async () => {
+  const { createNativeResourceStorageClient } = await import("../src/security/native-http-client.mjs");
+  for (const state of ["MISSING", "QUARANTINED"]) {
+    const client = createNativeResourceStorageClient({
+      async promoteTempFile() { throw new Error("not used"); },
+      async verifyCommittedResource(request) {
+        return { state, localResourceId: request.localResourceId };
+      }
+    });
+    const result = await client.verifyCommittedResource({
+      localResourceId: "local-abcdefghijklmnop",
+      extension: "png",
+      contentType: "image/png",
+      expectedByteCount: 24,
+      expectedSha256: "b".repeat(64)
+    });
+    assert.deepEqual(result, { state, localResourceId: "local-abcdefghijklmnop" });
+  }
 });
