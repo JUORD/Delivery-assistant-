@@ -110,7 +110,7 @@ test("accepts the Wikimedia User-Agent and rejects CRLF header injection", async
   const result = await h.transport.request(url, { headers: { accept: "application/json", "user-agent": "DeliveryAssistant/0.1 (https://github.com/JUORD/Delivery-assistant-; Android resource search)" } });
   assert.equal(result.status, 200);
   assert.equal(h.calls[0].headers.accept, "application/json");
-  assert.match(h.calls[0].headers["user-agent"], /^DeliveryAssistant\\/0\\.1 \\(/);
+  assert.ok(h.calls[0].headers["user-agent"].startsWith("DeliveryAssistant/0.1 ("));
   await assert.rejects(
     h.transport.request(url, { headers: { accept: "application/json\r\nAuthorization: secret" } }),
     /header value/
