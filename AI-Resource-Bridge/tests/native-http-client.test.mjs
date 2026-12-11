@@ -305,3 +305,31 @@ test("passes MISSING and QUARANTINED states without inventing file metadata", as
     assert.deepEqual(result, { state, localResourceId: "local-abcdefghijklmnop" });
   }
 });
+
+test("adapts bounded native staging listings and token-only deletion", async () => {
+  const calls = [];
+  const { createNativeResourceStorageClient } = await import("../src/security/native-http-client.mjs");
+  const nativeModule = {
+    async promoteTempFile() {},
+    async verifyCommittedResource() {},
+    async listStagingFiles() {
+      return [
+        { token: "resource-old123.part", kind: "staging-file", isRegularFile: true, modifiedAt: 123 },
+        { token: "../private.db", kind: "staging-file", isRegularFile: true, modifiedAt: 123 },
+        { token: "resource-dir123.part", kind: "staging-file", isRegularFile: false, modifiedAt: 123 },
+        { token: "resource-bad123.part", kind: "other", isRegularFile: true, modifiedAt: 123 }
+      ];
+    },
+    deleteTempFile(token) { calls.push(token); return true; }
+  };
+  const client = createNativeResourceStorageClient(nativeModule);
+  const entries = await client.listStagingFiles();
+  assert.deepEqual(entries, [{
+    token: "resource-old123.part", kind: "staging-file", isRegularFile: true, modifiedAt: 123
+  }, {
+    token: "resource-dir123.part", kind: "staging-file", isRegularFile: false, modifiedAt: 123
+  }]);
+  assert.equal(client.deleteTempFile("resource-old123.part"), true);
+  assert.deepEqual(calls, ["resource-old123.part"]);
+  assert.throws(() => client.deleteTempFile("../private.db"), /token/);
+});
