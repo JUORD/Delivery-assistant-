@@ -285,7 +285,14 @@ export default function App() {
             expectedExtension: binding.expectedExtension as DownloadApprovalBinding["expectedExtension"],
             maxBytes: binding.maxBytes
           };
-          const result = await downloadService.download(approvedBinding, metadata);
+          if (typeof metadata.sourceId !== "string" || typeof metadata.displayName !== "string") {
+            throw new TypeError("Inspected resource metadata is invalid.");
+          }
+          const approvedMetadata = {
+            sourceId: metadata.sourceId,
+            displayName: metadata.displayName
+          };
+          const result = await downloadService.download(approvedBinding, approvedMetadata);
           await refreshLibrary();
           return result;
         },
