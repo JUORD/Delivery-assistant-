@@ -75,7 +75,7 @@ test("provider reports authentication failure without exposing credential materi
 
 test("provider rejects an oversized request before network activity", async () => {
   const { provider, requests } = setup({});
-  await assert.rejects(provider.complete({ messages: [{ role: "user", content: "x".repeat(1_100_000) }] }), /1 MiB limit/);
+  await assert.rejects(provider.complete({ messages: [{ role: "user", content: "x" }], tools: [{ type: "function", function: { name: "huge", description: "x".repeat(1_100_000), parameters: { type: "object" } } }] }), /1 MiB limit/);
   assert.equal(requests.length, 0);
 });
 
