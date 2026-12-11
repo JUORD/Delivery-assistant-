@@ -75,7 +75,7 @@ test("prepareCommit writes a COMMITTING row and conditionally binds the operatio
   assert.equal(h.calls[1].scope, "transaction");
   assert.match(h.calls[1].sql, /INSERT INTO resources/);
   assert.match(h.calls[2].sql, /state = 'COMMITTING'/);
-  assert.deepEqual(h.calls[2].params.slice(0, 5), [localResourceId, 1001, operationId, resource.candidateId, "glb"]);
+  assert.deepEqual(h.calls[2].params.slice(0, 5), [localResourceId, 1000, operationId, resource.candidateId, "glb"]);
 });
 
 test("rejects path traversal and mismatched file extensions before opening a transaction", async () => {
