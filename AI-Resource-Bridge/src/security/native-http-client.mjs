@@ -437,7 +437,7 @@ export function createNativeDnsResolver(nativeModule) {
     }
     const addresses = await nativeModule.resolveHost(hostname);
     if (!Array.isArray(addresses) || addresses.length < 1 || addresses.length > 32 ||
-        addresses.some(address => typeof address !== "string" || address.length > 45)) {
+        addresses.some(address => typeof address !== "string" || !address || address.length > 45)) {
       throw new TypeError("Native DNS resolution returned an invalid address list.");
     }
     return Object.freeze([...new Set(addresses)]);
