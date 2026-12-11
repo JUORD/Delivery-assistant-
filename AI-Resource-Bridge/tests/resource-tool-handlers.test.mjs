@@ -109,8 +109,8 @@ test("local resource reads are sequential and bounded to at most 64 KiB", async 
   assert.equal(final.byteCount, 1008);
   assert.equal(final.eof, true);
   assert.equal(calls.filter(call => call[0] === "read").length, 2);
-  assert.equal(calls[2][3], 16);
-  assert.equal(calls[3][3], 1008);
+  assert.equal(calls[1][3], 16);
+  assert.equal(calls[2][3], 1008);
   assert.equal("relativePath" in first, false);
 });
 
