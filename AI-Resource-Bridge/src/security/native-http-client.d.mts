@@ -10,6 +10,7 @@ export interface ExpoSecureHttpModule {
   deleteTempFile(token: string): boolean;
   cancel(requestId: string): void;
   createApprovalToken(): string;
+  promoteTempFile(request: NativeResourcePromotionRequest): Promise<NativeResourcePromotionResponse>;
 }
 
 export type NativeFileDownloadRequest = NativeSingleHopRequest & {
@@ -37,3 +38,30 @@ export declare function createNativeHttpClient(nativeModule: ExpoSecureHttpModul
 export declare function createNativeFileDownloadClient(nativeModule: ExpoSecureHttpModule): NativeFileDownloadClient;
 
 export declare function createNativeApprovalTokenFactory(nativeModule: ExpoSecureHttpModule): () => string;
+
+export interface NativeResourcePromotionRequest {
+  readonly tempFileToken: string;
+  readonly localResourceId: string;
+  readonly extension: "glb" | "png" | "jpg" | "jpeg";
+  readonly contentType: string;
+  readonly expectedByteCount: number;
+  readonly maxBytes: number;
+  readonly expectedSha256: string;
+}
+
+export interface NativeResourcePromotionResponse {
+  readonly localResourceId: string;
+  readonly relativePath: string;
+  readonly byteCount: number;
+  readonly sha256: string;
+  readonly validatedExtension: "glb" | "png" | "jpg" | "jpeg";
+  readonly contentType: string;
+}
+
+export interface NativeResourceStorageClient {
+  promoteTempFile(request: NativeResourcePromotionRequest): Promise<NativeResourcePromotionResponse>;
+}
+
+export declare function createNativeResourceStorageClient(
+  nativeModule: ExpoSecureHttpModule
+): NativeResourceStorageClient;
