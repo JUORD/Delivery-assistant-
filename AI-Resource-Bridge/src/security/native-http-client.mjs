@@ -169,6 +169,17 @@ export function createNativeResourceStorageClient(nativeModule) {
   }
 
   return Object.freeze({
+    createLocalHandleId() {
+      if (typeof nativeModule.createApprovalToken !== "function") {
+        throw new TypeError("Native secure handle ID generation is unavailable.");
+      }
+      const token = nativeModule.createApprovalToken();
+      if (typeof token !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(token)) {
+        throw new TypeError("Native secure handle ID is invalid.");
+      }
+      return "handle-" + token;
+    },
+
     async promoteTempFile(request) {
       if (!request || typeof request !== "object" ||
           typeof request.tempFileToken !== "string" || !TEMP_FILE_TOKEN.test(request.tempFileToken) ||
