@@ -1,4 +1,5 @@
 import type { SearchCoordinator } from "./contracts";
+import type { WikimediaImageInspector } from "./providers/wikimedia-image-inspector.mjs";
 
 export interface DefaultSearchCoordinatorOptions {
   nativeHttpClient: {
@@ -11,3 +12,7 @@ export interface DefaultSearchCoordinatorOptions {
 export function createDefaultSearchCoordinator(
   options: DefaultSearchCoordinatorOptions
 ): SearchCoordinator;
+
+export function createDefaultWikimediaImageInspector(
+  options: DefaultSearchCoordinatorOptions
+): WikimediaImageInspector;
