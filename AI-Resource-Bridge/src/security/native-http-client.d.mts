@@ -13,8 +13,6 @@ export interface ExpoSecureHttpModule {
   createApprovalToken(): string;
   promoteTempFile(request: NativeResourcePromotionRequest): Promise<NativeResourcePromotionResponse>;
   verifyCommittedResource(request: NativeResourceVerificationRequest): Promise<NativeResourceVerificationResponse>;
-  listStagingFiles(): Promise<readonly NativeStagingEntry[]>;
-  deleteTempFile(token: string): boolean;
 }
 
 export interface NativeStagingEntry {
