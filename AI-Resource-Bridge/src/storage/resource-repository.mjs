@@ -231,7 +231,8 @@ export function createResourceRepository({ database, now = () => Date.now() } = 
       }
       const timestamp = validTime(now());
       const cutoff = Math.max(0, timestamp - olderThanMs);
-      return transaction(async tx => {
+      let failed = 0;
+      await transaction(async tx => {
         const result = await tx.runAsync(
           `UPDATE download_operations
            SET state = 'FAILED', error_code = 'STALE_OPERATION_EXPIRED', updated_at = ?
@@ -239,11 +240,9 @@ export function createResourceRepository({ database, now = () => Date.now() } = 
              AND updated_at <= ?`,
           timestamp, cutoff
         );
-        return Object.freeze({
-          failed: Number.isSafeInteger(result?.changes) && result.changes >= 0 ? result.changes : 0,
-          cutoff
-        });
+        failed = Number.isSafeInteger(result?.changes) && result.changes >= 0 ? result.changes : 0;
       });
+      return Object.freeze({ failed, cutoff });
     },
 
     async listProtectedStagingTokens() {
