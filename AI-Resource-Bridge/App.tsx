@@ -7,6 +7,7 @@ import { initializeLocalResourceStorage } from "./src/storage/initialize-local-r
 export default function App() {
   const [storageStatus, setStorageStatus] = useState("جارٍ تهيئة التخزين المحلي...");
   const [recoveryStatus, setRecoveryStatus] = useState("يتم فحص العمليات غير المكتملة");
+  const [maintenanceStatus, setMaintenanceStatus] = useState("يتم فحص الملفات المؤقتة والعمليات المتوقفة");
 
   useEffect(() => {
     let active = true;
@@ -21,6 +22,13 @@ export default function App() {
       if (!active) return;
       setStorageStatus("قاعدة البيانات والتخزين المحلي جاهزان");
       const { checked, recovered, pending } = initialized.recoveryResult;
+      const staleCount = initialized.staleOperationRecovery.failed;
+      const cleanup = initialized.stagingCleanup;
+      if (cleanup.available === false) {
+        setMaintenanceStatus("تنظيف الملفات المؤقتة غير متاح في هذه النسخة الأصلية");
+      } else {
+        setMaintenanceStatus(`عمليات متوقفة: ${staleCount} · ملفات مؤقتة محذوفة: ${cleanup.deleted} · إخفاقات التنظيف: ${cleanup.failed}`);
+      }
       if (pending.length > 0) {
         setRecoveryStatus(`استعيد ${recovered} من ${checked} عملية؛ ${pending.length} تحتاج إعادة المحاولة`);
       } else {
@@ -47,13 +55,14 @@ export default function App() {
         <Text style={styles.title}>AI Resource Bridge</Text>
         <Text style={styles.status}>{storageStatus}</Text>
         <Text style={styles.recovery}>{recoveryStatus}</Text>
+        <Text style={styles.maintenance}>{maintenanceStatus}</Text>
         <Text style={styles.description}>
           هذه نسخة تأسيسية. لم يتم تفعيل مزودات البحث أو ربط نموذج ذكاء اصطناعي فعلي بعد.
           يبدأ التطبيق بتهيئة قاعدة البيانات واسترداد عمليات التخزين غير المكتملة قبل إتاحة المكتبة المحلية.
         </Text>
         <View style={styles.indicator}>
           <View style={styles.dot} />
-          <Text style={styles.indicatorText}>Private storage · Recovery enabled</Text>
+          <Text style={styles.indicatorText}>Private storage · Recovery · Staging cleanup</Text>
         </View>
       </View>
     </View>
