@@ -100,3 +100,38 @@ test("does not create a grant for a missing resource", async () => {
   assert.equal(await service.createHandle(resource.localResourceId), null);
   assert.equal(calls.length, 0);
 });
+
+test("serializes concurrent reads for the same handle", async () => {
+  let finishRead;
+  let readCalls = 0;
+  const native = {
+    async createResourceAccessGrant() {
+      return { accessToken: "B".repeat(40), expiresAt: 160_000 };
+    },
+    readResourceChunk(input) {
+      readCalls += 1;
+      return new Promise(resolve => {
+        finishRead = () => resolve({
+          offset: input.offset, byteCount: 6, dataBase64: "YWJjZGVm", eof: true
+        });
+      });
+    },
+    async revokeResourceAccessGrant() {}
+  };
+  const service = createLocalResourceAccessService({
+    lookupService: { async getLocalResource() { return resource; } },
+    storageClient: native,
+    handleIdFactory: () => "handle-abcdefghijklmnop",
+    now: () => 100_000
+  });
+  await service.createHandle(resource.localResourceId);
+  const first = service.readChunk("handle-abcdefghijklmnop", 0, 6);
+  await assert.rejects(
+    service.readChunk("handle-abcdefghijklmnop", 0, 6),
+    /already in progress/
+  );
+  assert.equal(readCalls, 1);
+  finishRead();
+  const result = await first;
+  assert.equal(result.eof, true);
+});
