@@ -2,7 +2,7 @@
 
 ## Status
 
-Partially implemented foundation. Expo SDK 58 compatible `expo-sqlite` and `expo-file-system` dependencies, the version-1 migration, a typed SQLite repository, an approval-to-promotion coordinator, and Android app-private atomic promotion are implemented. A recovery service now replays `COMMITTING` rows, and native promotion is idempotent when the rename completed but the SQLite `AVAILABLE` transaction did not. File-existence verification on ordinary lookup, quarantine policy, quotas, deletion cleanup, and automatic startup invocation remain outstanding. Do not treat this foundation as a production-complete local-resource library.
+Partially implemented foundation. Expo SDK 58 compatible `expo-sqlite` and `expo-file-system` dependencies, the version-1 migration, a typed SQLite repository, an approval-to-promotion coordinator, and Android app-private atomic promotion are implemented. A recovery service now replays `COMMITTING` rows, and native promotion is idempotent when the rename completed but the SQLite `AVAILABLE` transaction did not. The Android app startup now runs the schema migration and recovery pass before reporting local storage ready. Verified lookup also checks file containment, signature, size, and SHA-256, and moves missing/corrupt rows out of `AVAILABLE`. Quotas, bounded cleanup, deletion reconciliation, and a consumer-safe content handle remain outstanding. Do not treat this foundation as a production-complete local-resource library.
 
 ## Goals
 
@@ -100,10 +100,11 @@ If the process stops between steps 6 and 8, `createLocalResourceRecoveryService`
 
 1. Validate the opaque local ID.
 2. Query only a row in `AVAILABLE`.
-3. Resolve the relative path under the app-private root and verify containment.
+3. Ask the native verifier to resolve the generated filename under the app-private root and verify containment.
 4. Confirm the file exists and has the recorded size.
-5. Optionally verify SHA-256 according to the integrity policy.
-6. Return structured metadata and an app-owned content handle/URI; never expose arbitrary filesystem paths to the model.
+5. Revalidate the allowed signature/MIME and recompute SHA-256.
+6. On missing/corrupt/mismatched files, move the row to `MISSING` or `QUARANTINED` and return no resource.
+7. Return structured metadata and a relative app-owned identifier; a consumer-safe content handle/URI is still required. Never expose arbitrary filesystem paths to the model.
 
 ## Required tests before production
 
@@ -127,7 +128,7 @@ If the process stops between steps 6 and 8, `createLocalResourceRecoveryService`
 4. [Partially complete] Native streaming writes into a controlled staging directory and returns opaque staging tokens; a native promotion method now moves validated files into the private resources directory.
 5. [Partially complete] Implement the recoverable promotion state machine and idempotent recovery for the rename/SQLite gap.
 6. [Partially complete] Connect the trusted approval callback to the gate, consume immediately before download, and coordinate download/verification/promotion/AVAILABLE transitions.
-7. Invoke recovery automatically at app startup, then implement quotas, cleanup, and deletion.
+7. [Implemented] Invoke schema migration and recovery automatically during app startup. Quotas, bounded cleanup, and deletion reconciliation remain.
 8. Add Android device tests for process death, disk errors, rename behavior, and concurrent downloads.
 
 ## Security boundary
