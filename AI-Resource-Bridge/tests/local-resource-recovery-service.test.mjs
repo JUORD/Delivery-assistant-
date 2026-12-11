@@ -111,3 +111,33 @@ test("continues recovering independent rows after one operation fails", async ()
   assert.equal(result.recovered, 1);
   assert.equal(result.pending[0].operationId, row.operation_id);
 });
+
+test("coalesces concurrent recovery calls to prevent duplicate filesystem promotion", async () => {
+  let releaseList;
+  let listCalls = 0;
+  const listBarrier = new Promise(resolve => { releaseList = resolve; });
+  const calls = [];
+  const repository = {
+    async listRecoverableCommits() {
+      listCalls += 1;
+      await listBarrier;
+      return [row];
+    },
+    async markAvailable(input) { calls.push(["available", input]); }
+  };
+  const storageClient = {
+    async promoteTempFile() {
+      calls.push(["promote"]);
+      return promotion;
+    }
+  };
+  const service = createLocalResourceRecoveryService({ repository, storageClient });
+  const first = service.recover();
+  const second = service.recover();
+  assert.equal(first, second);
+  releaseList();
+  const [a, b] = await Promise.all([first, second]);
+  assert.equal(listCalls, 1);
+  assert.equal(calls.filter(call => call[0] === "promote").length, 1);
+  assert.equal(a, b);
+});
