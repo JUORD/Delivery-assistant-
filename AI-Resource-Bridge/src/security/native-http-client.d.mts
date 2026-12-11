@@ -14,6 +14,9 @@ export interface ExpoSecureHttpModule {
   promoteTempFile(request: NativeResourcePromotionRequest): Promise<NativeResourcePromotionResponse>;
   verifyCommittedResource(request: NativeResourceVerificationRequest): Promise<NativeResourceVerificationResponse>;
   deleteCommittedResource(request: NativeResourceVerificationRequest): Promise<NativeResourceDeletionResponse>;
+  createResourceAccessGrant(request: NativeResourceAccessGrantRequest): Promise<NativeResourceAccessGrantResponse>;
+  readResourceChunk(request: NativeResourceChunkRequest): Promise<NativeResourceChunkResponse>;
+  revokeResourceAccessGrant(request: { readonly accessToken: string }): Promise<{ readonly revoked: boolean }>;
 }
 
 export interface NativeStagingEntry {
@@ -71,10 +74,37 @@ export interface NativeResourcePromotionResponse {
 export type NativeResourceDeletionResponse =
   | { readonly state: "DELETED" | "IDENTITY_MISMATCH"; readonly localResourceId: string };
 
+export interface NativeResourceAccessGrantRequest {
+  readonly localResourceId: string;
+  readonly extension: "glb" | "png" | "jpg" | "jpeg";
+  readonly contentType: string;
+  readonly expectedByteCount: number;
+  readonly expectedSha256: string;
+  readonly requestedTtlMs: number;
+}
+export interface NativeResourceAccessGrantResponse {
+  readonly accessToken: string;
+  readonly expiresAt: number;
+}
+export interface NativeResourceChunkRequest {
+  readonly accessToken: string;
+  readonly offset: number;
+  readonly maxBytes: number;
+}
+export interface NativeResourceChunkResponse {
+  readonly offset: number;
+  readonly byteCount: number;
+  readonly dataBase64: string;
+  readonly eof: boolean;
+}
+
 export interface NativeResourceStorageClient {
   promoteTempFile(request: NativeResourcePromotionRequest): Promise<NativeResourcePromotionResponse>;
   verifyCommittedResource(request: NativeResourceVerificationRequest): Promise<NativeResourceVerificationResponse>;
   deleteCommittedResource(request: NativeResourceVerificationRequest): Promise<NativeResourceDeletionResponse>;
+  createResourceAccessGrant(request: NativeResourceAccessGrantRequest): Promise<NativeResourceAccessGrantResponse>;
+  readResourceChunk(request: NativeResourceChunkRequest): Promise<NativeResourceChunkResponse>;
+  revokeResourceAccessGrant(request: { readonly accessToken: string }): Promise<{ readonly revoked: boolean }>;
   listStagingFiles(): Promise<readonly NativeStagingEntry[]>;
   deleteTempFile(token: string): boolean;
 }
