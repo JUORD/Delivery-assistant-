@@ -26,20 +26,20 @@ function withPluginPortal(source) {
   }
 
   const afterOpening = source.slice(openingBrace + 1);
-  const repositoriesMatch = /repositories\\s*\\{/.exec(afterOpening);
+  const repositoriesMatch = /repositories\s*\{/.exec(afterOpening);
   if (!repositoriesMatch) {
-    const repositoriesBlock = "\\n    repositories {\\n        gradlePluginPortal()\\n        google()\\n        mavenCentral()\\n    }";
+    const repositoriesBlock = "\n    repositories {\n        gradlePluginPortal()\n        google()\n        mavenCentral()\n    }";
     return source.slice(0, openingBrace + 1) + repositoriesBlock + source.slice(openingBrace + 1);
   }
 
   const repositoriesOpening = openingBrace + 1 + repositoriesMatch.index + repositoriesMatch[0].length;
   const repositoriesTail = source.slice(repositoriesOpening);
-  if (/gradlePluginPortal\\s*\\(/.test(repositoriesTail.split("}")[0] ?? "")) {
+  if (/gradlePluginPortal\s*\(/.test(repositoriesTail.split("}")[0] ?? "")) {
     return source;
   }
 
   return source.slice(0, repositoriesOpening) +
-    "\\n        gradlePluginPortal()" +
+    "\n        gradlePluginPortal()" +
     source.slice(repositoriesOpening);
 }
 
