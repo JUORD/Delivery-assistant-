@@ -82,10 +82,10 @@ test("rejects path traversal and mismatched file extensions before opening a tra
   const h = harness();
   await assert.rejects(h.repository.prepareCommit({
     operationId, stagingFileToken: "resource-abc123.part", resource: { ...resource, relativePath: "resources/../../private.glb" }
-  }), /Relative path must match/);
+  }), /relative path must match/i);
   await assert.rejects(h.repository.prepareCommit({
     operationId, stagingFileToken: "resource-abc123.part", resource: { ...resource, relativePath: "resources/abcdefghijklmnop.png" }
-  }), /Relative path must match/);
+  }), /relative path must match/i);
   assert.equal(h.calls.length, 0);
 });
 
