@@ -1,0 +1,50 @@
+export type ResourceExtension = "glb" | "png" | "jpg" | "jpeg";
+export interface ResourceOperationInput {
+  readonly operationId: string;
+  readonly candidateId: string;
+  readonly expectedExtension: ResourceExtension;
+  readonly maxBytes: number;
+}
+export interface CommittingResourceInput {
+  readonly localResourceId: string;
+  readonly candidateId: string;
+  readonly sourceId: string;
+  readonly sourceUrl: string;
+  readonly displayName: string;
+  readonly mediaType: string;
+  readonly extension: ResourceExtension;
+  readonly byteSize: number;
+  readonly sha256: string;
+  readonly relativePath: string;
+}
+export interface ResourceRepository {
+  createOperation(input: ResourceOperationInput): Promise<{
+    readonly operationId: string; readonly candidateId: string;
+    readonly state: "AWAITING_APPROVAL"; readonly createdAt: number;
+  }>;
+  transitionOperation(input: {
+    operationId: string; from: string; to: string;
+    errorCode?: string | null; approvalConsumedAt?: number | null;
+  }): Promise<{ readonly operationId: string; readonly state: string; readonly updatedAt: number }>;
+  prepareCommit(input: { operationId: string; resource: CommittingResourceInput }): Promise<{
+    readonly operationId: string; readonly localResourceId: string;
+    readonly state: "COMMITTING"; readonly relativePath: string;
+  }>;
+  markAvailable(input: { operationId: string; localResourceId: string }): Promise<{
+    readonly operationId: string; readonly localResourceId: string;
+    readonly state: "AVAILABLE"; readonly updatedAt: number;
+  }>;
+  getAvailableResource(localResourceId: string): Promise<Record<string, unknown> | null>;
+  listRecoverableCommits(): Promise<readonly Record<string, unknown>[]>;
+}
+export declare function createResourceRepository(options: {
+  database: {
+    runAsync(sql: string, ...params: unknown[]): Promise<{ changes: number }>;
+    getFirstAsync<T>(sql: string, ...params: unknown[]): Promise<T | null>;
+    getAllAsync<T>(sql: string, ...params: unknown[]): Promise<T[]>;
+    withExclusiveTransactionAsync(task: (transaction: {
+      runAsync(sql: string, ...params: unknown[]): Promise<{ changes: number }>;
+    }) => Promise<void>): Promise<void>;
+  };
+  now?: () => number;
+}): ResourceRepository;
