@@ -58,7 +58,7 @@ export function createStorageQuotaManager({ database, quotaBytes = 512 * 1024 * 
       }
 
       const used = await tx.getFirstAsync(
-        "SELECT COALESCE(SUM(byte_size), 0) AS bytes FROM resources WHERE state IN ('AVAILABLE', 'DELETE_PENDING')"
+        "SELECT COALESCE(SUM(byte_size), 0) AS bytes FROM resources WHERE state IN ('AVAILABLE', 'DELETE_PENDING', 'QUARANTINED')"
       );
       const reserved = await tx.getFirstAsync(
         "SELECT COALESCE(SUM(reserved_bytes), 0) AS bytes FROM storage_quota_reservations WHERE state = 'RESERVED'"
@@ -135,7 +135,7 @@ export function createStorageQuotaManager({ database, quotaBytes = 512 * 1024 * 
            SELECT o.operation_id
            FROM download_operations o
            INNER JOIN resources r ON r.local_resource_id = o.local_resource_id
-           WHERE o.state = 'COMPLETED' AND r.state IN ('AVAILABLE', 'DELETE_PENDING')
+           WHERE o.state = 'COMPLETED' AND r.state IN ('AVAILABLE', 'DELETE_PENDING', 'QUARANTINED')
          )`,
         now
       );
@@ -160,7 +160,7 @@ export function createStorageQuotaManager({ database, quotaBytes = 512 * 1024 * 
     // or commit that happened between two independent SELECT statements.
     return database.withExclusiveTransactionAsync(async tx => {
       const used = await tx.getFirstAsync(
-        "SELECT COALESCE(SUM(byte_size), 0) AS bytes FROM resources WHERE state IN ('AVAILABLE', 'DELETE_PENDING')"
+        "SELECT COALESCE(SUM(byte_size), 0) AS bytes FROM resources WHERE state IN ('AVAILABLE', 'DELETE_PENDING', 'QUARANTINED')"
       );
       const reserved = await tx.getFirstAsync(
         "SELECT COALESCE(SUM(reserved_bytes), 0) AS bytes FROM storage_quota_reservations WHERE state = 'RESERVED'"
