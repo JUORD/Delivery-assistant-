@@ -11,12 +11,15 @@ export interface ExpoSecureHttpModule {
   listStagingFiles(): Promise<readonly NativeStagingEntry[]>;
   cancel(requestId: string): void;
   createApprovalToken(): string;
+  createResourceAccessGrant(request: NativeResourceAccessGrantRequest): Promise<NativeResourceAccessGrantResponse>;
+  readResourceChunk(request: NativeResourceChunkRequest): Promise<NativeResourceChunkResponse>;
+  revokeResourceAccessGrant(request: { readonly accessToken: string }): { readonly revoked: boolean };
   promoteTempFile(request: NativeResourcePromotionRequest): Promise<NativeResourcePromotionResponse>;
   verifyCommittedResource(request: NativeResourceVerificationRequest): Promise<NativeResourceVerificationResponse>;
   deleteCommittedResource(request: NativeResourceVerificationRequest): Promise<NativeResourceDeletionResponse>;
   createResourceAccessGrant(request: NativeResourceAccessGrantRequest): Promise<NativeResourceAccessGrantResponse>;
   readResourceChunk(request: NativeResourceChunkRequest): Promise<NativeResourceChunkResponse>;
-  revokeResourceAccessGrant(request: { readonly accessToken: string }): Promise<{ readonly revoked: boolean }>;
+  revokeResourceAccessGrant(request: { readonly accessToken: string }): Promise<boolean>;
 }
 
 export interface NativeStagingEntry {
