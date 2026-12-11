@@ -1,25 +1,55 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Pressable,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View
+} from "react-native";
 import { openDatabaseAsync } from "expo-sqlite";
-import { StatusBar, StyleSheet, Text, View } from "react-native";
 import { nativeResourceStorageClient } from "./modules/secure-http-transport";
 import { initializeLocalResourceStorage } from "./src/storage/initialize-local-resource-storage.mjs";
+import type { AvailableLibraryResourceRecord } from "./src/storage/resource-repository.mjs";
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 export default function App() {
   const [storageStatus, setStorageStatus] = useState("جارٍ تهيئة التخزين المحلي...");
   const [recoveryStatus, setRecoveryStatus] = useState("يتم فحص العمليات غير المكتملة");
   const [maintenanceStatus, setMaintenanceStatus] = useState("يتم فحص الملفات المؤقتة والعمليات المتوقفة");
+  const [resources, setResources] = useState<readonly AvailableLibraryResourceRecord[]>([]);
+  const [initializedStorage, setInitializedStorage] = useState<Awaited<ReturnType<typeof initializeLocalResourceStorage>> | null>(null);
+  const [loadingLibrary, setLoadingLibrary] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const refreshLibrary = useCallback(async () => {
+    if (!initializedStorage) return;
+    setLoadingLibrary(true);
+    try {
+      const available = await initializedStorage.repository.listAvailableResources();
+      setResources(available);
+    } finally {
+      setLoadingLibrary(false);
+    }
+  }, [initializedStorage]);
 
   useEffect(() => {
     let active = true;
-
     void (async () => {
       const database = await openDatabaseAsync("delivery-assistant.db");
       const initialized = await initializeLocalResourceStorage({
         database,
         storageClient: nativeResourceStorageClient
       });
-
       if (!active) return;
+      setInitializedStorage(initialized);
       setStorageStatus("قاعدة البيانات والتخزين المحلي جاهزان");
       const { checked, recovered, pending } = initialized.recoveryResult;
       const staleCount = initialized.staleOperationRecovery.failed;
@@ -30,23 +60,81 @@ export default function App() {
       } else {
         setMaintenanceStatus(`عمليات متوقفة: ${staleCount} · حذف مسترد: ${deletion.deleted} · موارد معزولة: ${deletion.quarantined} · حذف مؤجل: ${deletion.pending} · ملفات مؤقتة محذوفة: ${cleanup.deleted} · إخفاقات التنظيف: ${cleanup.failed}`);
       }
-      if (pending.length > 0) {
-        setRecoveryStatus(`استعيد ${recovered} من ${checked} عملية؛ ${pending.length} تحتاج إعادة المحاولة`);
-      } else {
-        setRecoveryStatus(checked === 0
+      setRecoveryStatus(pending.length > 0
+        ? `استعيد ${recovered} من ${checked} عملية؛ ${pending.length} تحتاج إعادة المحاولة`
+        : checked === 0
           ? "لا توجد عمليات تنزيل سابقة تحتاج إلى استرداد"
           : `تم التحقق من واسترداد ${recovered} عملية سابقة`);
-      }
     })().catch(() => {
       if (!active) return;
       setStorageStatus("تعذر تهيئة التخزين المحلي");
       setRecoveryStatus("لن يتم عرض أي مورد محلي قبل اكتمال التحقق");
     });
-
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (initializedStorage) void refreshLibrary().catch(() => {
+      setStorageStatus("تعذر قراءة المكتبة المحلية");
+    });
+  }, [initializedStorage, refreshLibrary]);
+
+  const confirmDelete = (item: AvailableLibraryResourceRecord) => {
+    if (!initializedStorage?.deletionService) {
+      Alert.alert("الحذف غير متاح", "خدمة الحذف الآمن غير متاحة في هذه النسخة.");
+      return;
+    }
+    Alert.alert(
+      "حذف المورد؟",
+      `سيتم حذف "${item.display_name}" نهائيًا من التخزين المحلي. لا يمكن التراجع عن هذه العملية.`,
+      [
+        { text: "إلغاء", style: "cancel" },
+        {
+          text: "حذف نهائي",
+          style: "destructive",
+          onPress: () => {
+            void (async () => {
+              setDeletingId(item.local_resource_id);
+              try {
+                const result = await initializedStorage.deletionService!.deleteAfterUserConfirmation(item.local_resource_id);
+                await refreshLibrary();
+                if (result.state === "QUARANTINED") {
+                  Alert.alert("تم عزل المورد", "لم يُحذف الملف لأن بيانات سلامته لم تتطابق. بقي معزولًا لحمايته.");
+                }
+              } catch {
+                Alert.alert("تعذر الحذف", "لم يكتمل الحذف. سيبقى المورد محجوزًا حتى إعادة المحاولة الآمنة.");
+                await refreshLibrary().catch(() => undefined);
+              } finally {
+                setDeletingId(null);
+              }
+            })();
+          }
+        }
+      ]
+    );
+  };
+
+  const renderResource = ({ item }: { item: AvailableLibraryResourceRecord }) => {
+    const deleting = deletingId === item.local_resource_id;
+    return (
+      <View style={styles.resourceCard}>
+        <View style={styles.resourceInfo}>
+          <Text style={styles.resourceName} numberOfLines={2}>{item.display_name}</Text>
+          <Text style={styles.resourceMeta}>{item.extension.toUpperCase()} · {formatBytes(item.byte_size)}</Text>
+          <Text style={styles.resourceMeta}>تم التحقق من سلامة الملف</Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`حذف ${item.display_name}`}
+          disabled={deleting || deletingId !== null}
+          onPress={() => confirmDelete(item)}
+          style={({ pressed }) => [styles.deleteButton, pressed && styles.pressed, (deleting || deletingId !== null) && styles.disabled]}
+        >
+          {deleting ? <ActivityIndicator color="#ffb8b8" /> : <Text style={styles.deleteText}>حذف</Text>}
+        </Pressable>
+      </View>
+    );
+  };
 
   return (
     <View style={styles.screen}>
@@ -57,13 +145,31 @@ export default function App() {
         <Text style={styles.status}>{storageStatus}</Text>
         <Text style={styles.recovery}>{recoveryStatus}</Text>
         <Text style={styles.maintenance}>{maintenanceStatus}</Text>
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>المكتبة المحلية</Text>
+          {loadingLibrary ? <ActivityIndicator color="#b9d5c5" /> : <Text style={styles.count}>{resources.length} موارد</Text>}
+        </View>
+        {!initializedStorage ? (
+          <Text style={styles.empty}>تظهر المكتبة بعد اكتمال التهيئة والتحقق.</Text>
+        ) : resources.length === 0 ? (
+          <Text style={styles.empty}>لا توجد موارد محفوظة حاليًا. ستظهر الملفات التي يتم تنزيلها والتحقق منها هنا.</Text>
+        ) : (
+          <FlatList
+            data={resources as AvailableLibraryResourceRecord[]}
+            keyExtractor={item => item.local_resource_id}
+            renderItem={renderResource}
+            style={styles.list}
+            contentContainerStyle={styles.listContent}
+            initialNumToRender={8}
+          />
+        )}
         <Text style={styles.description}>
           هذه نسخة تأسيسية. لم يتم تفعيل مزودات البحث أو ربط نموذج ذكاء اصطناعي فعلي بعد.
-          يبدأ التطبيق بتهيئة قاعدة البيانات واسترداد عمليات التخزين غير المكتملة قبل إتاحة المكتبة المحلية.
+          لا تعرض المكتبة مسارات الملفات الداخلية، ولا يُنفذ الحذف إلا بعد تأكيد صريح والتحقق من هوية الملف.
         </Text>
         <View style={styles.indicator}>
           <View style={styles.dot} />
-          <Text style={styles.indicatorText}>Private storage · Recovery · Staging cleanup</Text>
+          <Text style={styles.indicatorText}>Private storage · Recovery · Verified deletion</Text>
         </View>
       </View>
     </View>
@@ -71,73 +177,29 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    justifyContent: "center",
-    padding: 24,
-    backgroundColor: "#10151d"
-  },
-  panel: {
-    padding: 24,
-    borderRadius: 20,
-    backgroundColor: "#1a2431",
-    borderWidth: 1,
-    borderColor: "#2b3a4c"
-  },
-  eyebrow: {
-    color: "#8da8c5",
-    fontSize: 11,
-    fontWeight: "700",
-    letterSpacing: 2
-  },
-  title: {
-    color: "#f3f6fa",
-    fontSize: 27,
-    fontWeight: "700",
-    marginTop: 12
-  },
-  status: {
-    color: "#b9d5c5",
-    fontSize: 17,
-    fontWeight: "600",
-    marginTop: 22,
-    textAlign: "right"
-  },
-  recovery: {
-    color: "#d8c99d",
-    fontSize: 13,
-    lineHeight: 21,
-    marginTop: 9,
-    textAlign: "right"
-  },
-  maintenance: {
-    color: "#a8c2d8",
-    fontSize: 12,
-    lineHeight: 20,
-    marginTop: 8,
-    textAlign: "right"
-  },
-  description: {
-    color: "#bdc8d5",
-    fontSize: 14,
-    lineHeight: 23,
-    marginTop: 12,
-    textAlign: "right"
-  },
-  indicator: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: 28,
-    gap: 9
-  },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: "#b9d5c5"
-  },
-  indicatorText: {
-    color: "#8da8c5",
-    fontSize: 12
-  }
+  screen: { flex: 1, justifyContent: "center", padding: 20, backgroundColor: "#10151d" },
+  panel: { maxHeight: "94%", padding: 22, borderRadius: 20, backgroundColor: "#1a2431", borderWidth: 1, borderColor: "#2b3a4c" },
+  eyebrow: { color: "#8da8c5", fontSize: 11, fontWeight: "700", letterSpacing: 2 },
+  title: { color: "#f3f6fa", fontSize: 27, fontWeight: "700", marginTop: 12 },
+  status: { color: "#b9d5c5", fontSize: 16, fontWeight: "600", marginTop: 18, textAlign: "right" },
+  recovery: { color: "#d8c99d", fontSize: 12, lineHeight: 20, marginTop: 8, textAlign: "right" },
+  maintenance: { color: "#a8c2d8", fontSize: 11, lineHeight: 18, marginTop: 7, textAlign: "right" },
+  sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 24, marginBottom: 10 },
+  sectionTitle: { color: "#f3f6fa", fontSize: 18, fontWeight: "700" },
+  count: { color: "#8da8c5", fontSize: 12 },
+  list: { maxHeight: 280 },
+  listContent: { gap: 9, paddingBottom: 4 },
+  resourceCard: { flexDirection: "row", alignItems: "center", gap: 12, padding: 13, borderRadius: 13, backgroundColor: "#222f3e", borderWidth: 1, borderColor: "#34475b" },
+  resourceInfo: { flex: 1, gap: 4 },
+  resourceName: { color: "#f3f6fa", fontSize: 14, fontWeight: "600", textAlign: "right" },
+  resourceMeta: { color: "#9fb0c2", fontSize: 11, textAlign: "right" },
+  deleteButton: { minWidth: 64, minHeight: 40, alignItems: "center", justifyContent: "center", paddingHorizontal: 12, borderRadius: 9, borderWidth: 1, borderColor: "#874b52", backgroundColor: "#482b32" },
+  deleteText: { color: "#ffb8b8", fontSize: 12, fontWeight: "700" },
+  pressed: { opacity: 0.72 },
+  disabled: { opacity: 0.45 },
+  empty: { color: "#aebdca", fontSize: 13, lineHeight: 21, textAlign: "right", paddingVertical: 14 },
+  description: { color: "#bdc8d5", fontSize: 12, lineHeight: 20, marginTop: 16, textAlign: "right" },
+  indicator: { flexDirection: "row", alignItems: "center", marginTop: 20, gap: 9 },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: "#b9d5c5" },
+  indicatorText: { color: "#8da8c5", fontSize: 11 }
 });

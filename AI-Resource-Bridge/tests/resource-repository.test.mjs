@@ -99,6 +99,27 @@ test("availability transition is transactional and updates both resource and ope
   assert.equal(h.calls.at(-1).scope, "commit");
 });
 
+test("lists only AVAILABLE resources without exposing relative filesystem paths", async () => {
+  const row = {
+    local_resource_id: localResourceId,
+    candidate_id: resource.candidateId,
+    source_id: resource.sourceId,
+    display_name: resource.displayName,
+    media_type: resource.mediaType,
+    extension: resource.extension,
+    byte_size: resource.byteSize,
+    sha256: resource.sha256,
+    created_at: 1000,
+    updated_at: 1001,
+    verified_at: 1001
+  };
+  const h = harness({ rows: [row] });
+  assert.deepEqual(await h.repository.listAvailableResources(), [row]);
+  assert.match(h.calls[0].sql, /WHERE state = 'AVAILABLE'/);
+  assert.match(h.calls[0].sql, /ORDER BY created_at DESC/);
+  assert.doesNotMatch(h.calls[0].sql, /relative_path|source_url/);
+});
+
 test("only AVAILABLE resources can be retrieved", async () => {
   const row = { local_resource_id: localResourceId, state: "AVAILABLE" };
   const h = harness({ firstRow: row });

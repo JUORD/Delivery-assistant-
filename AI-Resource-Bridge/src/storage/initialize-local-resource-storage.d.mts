@@ -3,9 +3,11 @@ import type { ResourceRecoveryResult } from "./local-resource-recovery-service.m
 import type { NativeResourceStorageClient } from "../security/native-http-client.mjs";
 import type { ExpoSQLiteDatabaseLike } from "./schema.mjs";
 import type { StorageQuotaManager } from "./storage-quota-manager.mjs";
+import type { CommittedResourceDeletionService } from "./committed-resource-deletion-service.mjs";
 
 export interface InitializedLocalResourceStorage {
   readonly repository: ResourceRepository;
+  readonly deletionService: CommittedResourceDeletionService | null;
   readonly recoveryResult: ResourceRecoveryResult;
   readonly staleOperationRecovery: Readonly<{ failed: number; cutoff: number }>;
   readonly deletionRecovery: Readonly<{ checked: number; deleted: number; quarantined: number; pending: number }>;

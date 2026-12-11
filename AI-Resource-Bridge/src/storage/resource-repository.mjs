@@ -196,6 +196,18 @@ export function createResourceRepository({ database, now = () => Date.now() } = 
       return Object.freeze({ operationId, localResourceId, state: "AVAILABLE", updatedAt: timestamp });
     },
 
+    async listAvailableResources() {
+      const rows = await database.getAllAsync(
+        `SELECT local_resource_id, candidate_id, source_id, display_name,
+                media_type, extension, byte_size, sha256, created_at,
+                updated_at, verified_at
+         FROM resources
+         WHERE state = 'AVAILABLE'
+         ORDER BY created_at DESC, local_resource_id ASC`
+      );
+      return Object.freeze(rows.map(row => Object.freeze({ ...row })));
+    },
+
     async getAvailableResource(localResourceId) {
       if (!RESOURCE_ID.test(localResourceId ?? "")) throw new TypeError("Local resource ID format is invalid.");
       const row = await database.getFirstAsync(
