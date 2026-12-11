@@ -128,11 +128,17 @@ export function createLocalResourceAccessService({
       entry.reading = true;
       try {
         const limit = Math.min(requestedBytes, entry.byteSize - offset);
-        const result = await storageClient.readResourceChunk({
-          accessToken: entry.accessToken,
-          offset,
-          maxBytes: limit
-        });
+        let result;
+        try {
+          result = await storageClient.readResourceChunk({
+            accessToken: entry.accessToken,
+            offset,
+            maxBytes: limit
+          });
+        } catch (error) {
+          await revokeEntry(handleId, entry);
+          throw error;
+        }
         if (handles.get(handleId) !== entry) {
           throw new Error("Resource handle was revoked during the read.");
         }
