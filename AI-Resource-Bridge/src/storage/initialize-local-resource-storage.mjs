@@ -38,6 +38,7 @@ export async function initializeLocalResourceStorage({ database, storageClient }
     quotaManager,
     recoveryResult,
     staleOperationRecovery,
+    deletionRecovery,
     stagingCleanup,
     quotaReconciliation,
     ready: true
