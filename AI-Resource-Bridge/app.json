@@ -10,6 +10,9 @@
       "permissions": [
         "android.permission.INTERNET"
       ]
-    }
+    },
+    "plugins": [
+      "./plugins/with-gradle-plugin-portal"
+    ]
   }
 }
