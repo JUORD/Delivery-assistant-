@@ -41,6 +41,10 @@ export function createCommittedResourceDeletionService({ repository, storageClie
       expectedByteCount: row.byte_size,
       expectedSha256: row.sha256
     });
+    if (!result || result.localResourceId !== row.local_resource_id ||
+        !["DELETED", "IDENTITY_MISMATCH"].includes(result.state)) {
+      throw new Error("Native deletion result does not match the pending resource.");
+    }
     if (result.state === "IDENTITY_MISMATCH") {
       await repository.quarantinePendingDeletion({ localResourceId: row.local_resource_id });
       return Object.freeze({ localResourceId: row.local_resource_id, state: "QUARANTINED" });
