@@ -121,7 +121,7 @@ If the process stops between steps 6 and 8, recovery sees `COMMITTING` and check
 ## Implementation sequence
 
 1. [Partially complete] Add and pin `expo-sqlite` compatible with the project's Expo SDK and implement the version-1 schema migration.
-2. Add schema migrations and typed repository methods.
+2. [Partially complete] Add schema migrations and typed repository methods for operation creation, conditional state transitions, commit preparation, AVAILABLE promotion metadata, and recovery queries.
 3. Implement an app-private storage adapter and safe path resolver.
 4. Extend native streaming to write into a controlled staging directory and return opaque staging tokens, not arbitrary paths.
 5. Implement the recoverable promotion state machine.
