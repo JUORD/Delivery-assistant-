@@ -6,7 +6,7 @@ This change introduces a SQLite-backed reservation ledger. It does not silently 
 
 ## Accounting model
 
-- `usedBytes`: sum of local resources in `AVAILABLE` and `DELETE_PENDING` states.
+- `usedBytes`: sum of local resources in `AVAILABLE`, `DELETE_PENDING`, and `QUARANTINED` states. Quarantined files still occupy disk space and therefore remain charged to the quota.
 - `reservedBytes`: sum of active `RESERVED` download reservations.
 - `availableBytes`: configured application quota minus used and reserved bytes.
 - A reservation is created before a download starts, inside an exclusive SQLite transaction.
