@@ -3,6 +3,7 @@ import { createResourceRepository } from "./resource-repository.mjs";
 import { createLocalResourceRecoveryService } from "./local-resource-recovery-service.mjs";
 import { createStorageQuotaManager } from "./storage-quota-manager.mjs";
 import { createStagingCleanupService } from "./staging-cleanup-service.mjs";
+import { createCommittedResourceDeletionService } from "./committed-resource-deletion-service.mjs";
 
 /**
  * Initializes the persistent metadata store and replays interrupted COMMITTING
@@ -23,6 +24,9 @@ export async function initializeLocalResourceStorage({ database, storageClient }
   const recovery = createLocalResourceRecoveryService({ repository, storageClient });
   const recoveryResult = await recovery.recover();
   const staleOperationRecovery = await repository.markStaleOperationsFailed();
+  const deletionRecovery = typeof storageClient.deleteCommittedResource === "function"
+    ? await createCommittedResourceDeletionService({ repository, storageClient }).recoverPendingDeletions()
+    : Object.freeze({ checked: 0, deleted: 0, quarantined: 0, pending: 0, available: false });
   const stagingCleanup = typeof storageClient.listStagingFiles === "function" &&
       typeof storageClient.deleteTempFile === "function"
     ? await createStagingCleanupService({ repository, storageClient }).cleanup()
@@ -34,6 +38,7 @@ export async function initializeLocalResourceStorage({ database, storageClient }
     quotaManager,
     recoveryResult,
     staleOperationRecovery,
+    deletionRecovery,
     stagingCleanup,
     quotaReconciliation,
     ready: true

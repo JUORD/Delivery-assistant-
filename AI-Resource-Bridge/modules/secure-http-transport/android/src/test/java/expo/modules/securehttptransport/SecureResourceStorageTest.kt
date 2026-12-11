@@ -196,4 +196,43 @@ class SecureResourceStorageTest {
     assertEquals("QUARANTINED", corrupt["state"])
   }
 
+
+  @Test
+  fun deletesOnlyACommittedFileMatchingItsSizeFormatAndDigest() {
+    val (storage, staging, resources) = harness()
+    val temp = writeTemp(staging)
+    storage.promote(
+      temp.name, "local-abcdefghijklmnop", "png", "image/png",
+      pngBytes.size.toLong(), 1024, sha256(pngBytes)
+    )
+    val result = storage.deleteCommittedResource(
+      "local-abcdefghijklmnop", "png", "image/png",
+      pngBytes.size.toLong(), sha256(pngBytes)
+    )
+    assertEquals("DELETED", result["state"])
+    assertFalse(File(resources, "local-abcdefghijklmnop.png").exists())
+  }
+
+  @Test
+  fun refusesToDeleteAFileWhoseDigestDoesNotMatchMetadata() {
+    val (storage, _, resources) = harness()
+    val file = File(resources, "local-abcdefghijklmnop.png")
+    file.writeBytes(pngBytes)
+    val result = storage.deleteCommittedResource(
+      "local-abcdefghijklmnop", "png", "image/png",
+      pngBytes.size.toLong(), "0".repeat(64)
+    )
+    assertEquals("IDENTITY_MISMATCH", result["state"])
+    assertTrue(file.exists())
+  }
+
+  @Test
+  fun treatsAnAlreadyMissingCommittedFileAsIdempotentDeletionSuccess() {
+    val (storage, _, _) = harness()
+    val result = storage.deleteCommittedResource(
+      "local-abcdefghijklmnop", "png", "image/png",
+      pngBytes.size.toLong(), sha256(pngBytes)
+    )
+    assertEquals("DELETED", result["state"])
+  }
 }

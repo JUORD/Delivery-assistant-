@@ -187,6 +187,38 @@ test("marks only stale pre-commit operations FAILED using a bounded cutoff", asy
   assert.deepEqual(update.params, [1000, 0]);
 });
 
+
+test("records DELETE_PENDING only from AVAILABLE and completes by retaining a MISSING tombstone", async () => {
+  const h = harness();
+  const requested = await h.repository.requestDeletion(localResourceId);
+  assert.equal(requested.state, "DELETE_PENDING");
+  const request = h.calls.find(call => call.sql?.includes("DELETE_PENDING"));
+  assert.match(request.sql, /WHERE local_resource_id = \? AND state = 'AVAILABLE'/);
+  const completed = await h.repository.completeDeletion({ localResourceId });
+  assert.equal(completed.state, "MISSING");
+  const finish = h.calls.filter(call => call.sql?.includes("UPDATE resources SET state = 'MISSING'")).at(-1);
+  assert.match(finish.sql, /state = 'DELETE_PENDING'/);
+});
+
+test("lists only pending deletion records with integrity metadata", async () => {
+  const row = { local_resource_id: localResourceId, extension: "glb", media_type: "model/gltf-binary",
+    byte_size: 512, sha256: "a".repeat(64), relative_path: resource.relativePath };
+  const h = harness({ rows: [row] });
+  assert.deepEqual(await h.repository.listPendingDeletions(), [row]);
+  assert.match(h.calls[0].sql, /WHERE state = 'DELETE_PENDING'/);
+  assert.match(h.calls[0].sql, /sha256/);
+});
+
+test("quarantines identity mismatches without marking the resource deleted", async () => {
+  const h = harness();
+  const result = await h.repository.quarantinePendingDeletion({ localResourceId });
+  assert.equal(result.state, "QUARANTINED");
+  const update = h.calls.find(call => call.sql?.includes("UPDATE resources SET state = 'QUARANTINED'"));
+  assert.match(update.sql, /WHERE local_resource_id = \? AND state = 'DELETE_PENDING'/);
+  assert.deepEqual(update.params, [1000, "DELETE_IDENTITY_MISMATCH", localResourceId]);
+});
+
+
 test("rejects unreasonable stale-operation retention windows", async () => {
   const h = harness();
   await assert.rejects(h.repository.markStaleOperationsFailed({ olderThanMs: 1 }), /age is invalid/);

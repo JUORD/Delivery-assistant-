@@ -24,10 +24,11 @@ export default function App() {
       const { checked, recovered, pending } = initialized.recoveryResult;
       const staleCount = initialized.staleOperationRecovery.failed;
       const cleanup = initialized.stagingCleanup;
+      const deletion = initialized.deletionRecovery;
       if (cleanup.available === false) {
-        setMaintenanceStatus("تنظيف الملفات المؤقتة غير متاح في هذه النسخة الأصلية");
+        setMaintenanceStatus(`حذف مسترد: ${deletion.deleted} · موارد معزولة: ${deletion.quarantined} · حذف مؤجل: ${deletion.pending} · تنظيف الملفات المؤقتة غير متاح`);
       } else {
-        setMaintenanceStatus(`عمليات متوقفة: ${staleCount} · ملفات مؤقتة محذوفة: ${cleanup.deleted} · إخفاقات التنظيف: ${cleanup.failed}`);
+        setMaintenanceStatus(`عمليات متوقفة: ${staleCount} · حذف مسترد: ${deletion.deleted} · موارد معزولة: ${deletion.quarantined} · حذف مؤجل: ${deletion.pending} · ملفات مؤقتة محذوفة: ${cleanup.deleted} · إخفاقات التنظيف: ${cleanup.failed}`);
       }
       if (pending.length > 0) {
         setRecoveryStatus(`استعيد ${recovered} من ${checked} عملية؛ ${pending.length} تحتاج إعادة المحاولة`);

@@ -276,6 +276,51 @@ export function createResourceRepository({ database, now = () => Date.now() } = 
          ORDER BY o.updated_at ASC`
       );
       return Object.freeze(rows.map(row => Object.freeze({ ...row })));
+    },
+
+    async requestDeletion(localResourceId) {
+      if (!RESOURCE_ID.test(localResourceId ?? "")) throw new TypeError("Local resource ID format is invalid.");
+      const timestamp = validTime(now());
+      const result = await database.runAsync(
+        `UPDATE resources SET state = 'DELETE_PENDING', updated_at = ?, last_error_code = NULL
+         WHERE local_resource_id = ? AND state = 'AVAILABLE'`,
+        timestamp, localResourceId
+      );
+      assertChanges(result, "Resource is not AVAILABLE or changed concurrently.");
+      return Object.freeze({ localResourceId, state: "DELETE_PENDING", updatedAt: timestamp });
+    },
+
+    async listPendingDeletions() {
+      const rows = await database.getAllAsync(
+        `SELECT local_resource_id, extension, media_type, byte_size, sha256, relative_path
+         FROM resources WHERE state = 'DELETE_PENDING' ORDER BY updated_at ASC`
+      );
+      return Object.freeze(rows.map(row => Object.freeze({ ...row })));
+    },
+
+    async completeDeletion({ localResourceId }) {
+      if (!RESOURCE_ID.test(localResourceId ?? "")) throw new TypeError("Local resource ID format is invalid.");
+      const timestamp = validTime(now());
+      const result = await database.runAsync(
+        `UPDATE resources SET state = 'MISSING', updated_at = ?, last_error_code = NULL
+         WHERE local_resource_id = ? AND state = 'DELETE_PENDING'`,
+        timestamp, localResourceId
+      );
+      assertChanges(result, "Resource is not DELETE_PENDING or changed concurrently.");
+      return Object.freeze({ localResourceId, state: "MISSING", updatedAt: timestamp });
+    },
+
+    async quarantinePendingDeletion({ localResourceId, errorCode = "DELETE_IDENTITY_MISMATCH" }) {
+      if (!RESOURCE_ID.test(localResourceId ?? "")) throw new TypeError("Local resource ID format is invalid.");
+      requiredString(errorCode, "Error code", 64);
+      const timestamp = validTime(now());
+      const result = await database.runAsync(
+        `UPDATE resources SET state = 'QUARANTINED', updated_at = ?, last_error_code = ?
+         WHERE local_resource_id = ? AND state = 'DELETE_PENDING'`,
+        timestamp, errorCode, localResourceId
+      );
+      assertChanges(result, "Resource is not DELETE_PENDING or changed concurrently.");
+      return Object.freeze({ localResourceId, state: "QUARANTINED", updatedAt: timestamp });
     }
   });
 }
