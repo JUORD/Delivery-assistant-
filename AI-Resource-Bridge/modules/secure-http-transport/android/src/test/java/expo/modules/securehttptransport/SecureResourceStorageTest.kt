@@ -157,4 +157,23 @@ class SecureResourceStorageTest {
     }
     assertEquals("corrupted", finalFile.readText())
   }
+  @Test
+  fun recoversWhenProcessStopsAfterEmptyDestinationReservationBeforeRename() {
+    val (storage, staging, resources) = harness()
+    val temp = writeTemp(staging)
+    val placeholder = File(resources, "local-abcdefghijklmnop.png")
+    assertTrue(placeholder.createNewFile())
+    assertEquals(0L, placeholder.length())
+
+    val result = storage.promote(
+      temp.name, "local-abcdefghijklmnop", "png", "image/png",
+      pngBytes.size.toLong(), 1024, sha256(pngBytes)
+    )
+
+    assertFalse(temp.exists())
+    assertTrue(placeholder.isFile)
+    assertEquals(pngBytes.size.toLong(), placeholder.length())
+    assertEquals(sha256(pngBytes), result["sha256"])
+  }
+
 }
