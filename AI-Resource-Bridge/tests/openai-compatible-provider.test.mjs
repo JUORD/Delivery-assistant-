@@ -15,11 +15,11 @@ function setup(payload, status = 200) {
     },
     guard: {
       async validate(url) {
-        assert.equal(url, "https://api.example.com/v1/chat/completions");
-        return { url, hostname: "api.example.com", addresses: ["8.8.8.8"] };
+        assert.equal(url, "https://api.openai.com/v1/chat/completions");
+        return { url, hostname: "api.openai.com", addresses: ["8.8.8.8"] };
       }
     },
-    endpoint: "https://api.example.com/v1/chat/completions",
+    endpoint: "https://api.openai.com/v1/chat/completions",
     credentialAlias: "openai",
     model: "test-model"
   });
@@ -32,7 +32,7 @@ test("provider sends bounded JSON through pinned native POST and native credenti
   assert.equal(result.message, "hello");
   assert.equal(requests.length, 1);
   assert.equal(requests[0].method, "POST");
-  assert.equal(requests[0].hostname, "api.example.com");
+  assert.equal(requests[0].hostname, "api.openai.com");
   assert.deepEqual(requests[0].pinnedAddresses, ["8.8.8.8"]);
   assert.equal(requests[0].credentialAlias, "openai");
   assert.equal("Authorization" in requests[0].headers, false);
