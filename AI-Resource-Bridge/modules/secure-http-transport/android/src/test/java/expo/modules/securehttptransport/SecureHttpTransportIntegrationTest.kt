@@ -208,6 +208,6 @@ class SecureHttpTransportIntegrationTest {
   }
 
   private companion object {
-    const val HOST = "assets.test"
+    const val HOST = "api.openai.com"
   }
 }
