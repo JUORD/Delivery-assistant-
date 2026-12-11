@@ -14,7 +14,7 @@ const resource = {
   extension: "glb",
   byteSize: 512,
   sha256: "a".repeat(64),
-  relativePath: "resources/abcdefghijklmnop.glb"
+  relativePath: "resources/local-abcdefghijklmnop.glb"
 };
 
 function harness({ changes = 1, firstRow = null, rows = [] } = {}) {
@@ -82,10 +82,10 @@ test("rejects path traversal and mismatched file extensions before opening a tra
   const h = harness();
   await assert.rejects(h.repository.prepareCommit({
     operationId, stagingFileToken: "resource-abc123.part", resource: { ...resource, relativePath: "resources/../../private.glb" }
-  }), /relative path is unsafe/);
+  }), /relative path must match/i);
   await assert.rejects(h.repository.prepareCommit({
     operationId, stagingFileToken: "resource-abc123.part", resource: { ...resource, relativePath: "resources/abcdefghijklmnop.png" }
-  }), /relative path is unsafe/);
+  }), /relative path must match/i);
   assert.equal(h.calls.length, 0);
 });
 
@@ -154,4 +154,25 @@ test("rejects malformed staging tokens before opening a commit transaction", asy
     operationId, stagingFileToken: "../secret.part", resource
   }), /Staging file token is invalid/);
   assert.equal(h.calls.length, 0);
+});
+
+test("recovery query returns extension, MIME, byte cap, and opaque staging token", async () => {
+  const expected = [{
+    local_resource_id: localResourceId,
+    relative_path: "resources/local-abcdefghijklmnop.glb",
+    byte_size: 512,
+    sha256: "a".repeat(64),
+    extension: "glb",
+    media_type: "model/gltf-binary",
+    operation_id: operationId,
+    candidate_id: resource.candidateId,
+    staging_file_token: "resource-abc123.part",
+    max_bytes: 4096,
+    updated_at: 1000
+  }];
+  const h = harness({ rows: expected });
+  const result = await h.repository.listRecoverableCommits();
+  assert.deepEqual(result, expected);
+  assert.match(h.calls[0].sql, /r\.extension, r\.media_type/);
+  assert.match(h.calls[0].sql, /o\.max_bytes/);
 });

@@ -2,7 +2,7 @@
 
 ## Status
 
-Partially implemented foundation. Expo SDK 58 compatible `expo-sqlite` and `expo-file-system` dependencies have been added, and the version-1 SQLite schema migration is implemented in `src/storage/schema.mjs`. The resource repository, app-private final-file adapter, atomic promotion/recovery, quotas, and startup reconciliation are not implemented yet. This document remains the target design; do not treat the migration alone as a working local-resource storage system.
+Partially implemented foundation. Expo SDK 58 compatible `expo-sqlite` and `expo-file-system` dependencies, the version-1 migration, a typed SQLite repository, an approval-to-promotion coordinator, and Android app-private atomic promotion are implemented. A recovery service now replays `COMMITTING` rows, and native promotion is idempotent when the rename completed but the SQLite `AVAILABLE` transaction did not. File-existence verification on ordinary lookup, quarantine policy, quotas, deletion cleanup, and automatic startup invocation remain outstanding. Do not treat this foundation as a production-complete local-resource library.
 
 ## Goals
 
@@ -74,7 +74,7 @@ Filesystem operations and SQLite transactions cannot form one cross-system atomi
 8. In a second SQLite transaction, mark resource `AVAILABLE` and operation `COMPLETED`.
 9. Only `AVAILABLE` rows whose committed file exists and whose relative path resolves within the app-private resource directory may be returned by `get_local_resource`.
 
-If the process stops between steps 6 and 8, recovery sees `COMMITTING` and checks the expected final path and file integrity. If the valid final file exists, finish the metadata transition to `AVAILABLE`; if only staging exists, safely resume or remove it according to policy; if neither exists or validation fails, mark the operation `FAILED` and the resource `QUARANTINED`/remove its incomplete row. Never infer availability from file existence alone.
+If the process stops between steps 6 and 8, `createLocalResourceRecoveryService` reads the `COMMITTING` rows and calls the native idempotent promotion method. If only staging exists, it revalidates and renames it. If the final file already exists and staging is absent, it rechecks signature, byte count, and SHA-256, then returns the same promotion result. Only after that result matches the stored metadata does the recovery service call the transactional `markAvailable`. If any step fails, the row remains `COMMITTING` with its opaque staging token for a later retry. Never infer availability from file existence alone.
 
 ## Path and file integrity rules
 
@@ -125,9 +125,9 @@ If the process stops between steps 6 and 8, recovery sees `COMMITTING` and check
 2. [Partially complete] Add schema migrations and typed repository methods for operation creation, conditional state transitions, commit preparation, AVAILABLE promotion metadata, and recovery queries.
 3. [Partially complete] Implement the Android native promotion primitive and app-private path validation. The application-level storage adapter and safe path resolver remain to be completed.
 4. [Partially complete] Native streaming writes into a controlled staging directory and returns opaque staging tokens; a native promotion method now moves validated files into the private resources directory.
-5. Implement the recoverable promotion state machine.
-6. Connect the trusted UI approval callback to the approval gate and consume immediately before download.
-7. Implement startup reconciliation, quotas, cleanup, and deletion.
+5. [Partially complete] Implement the recoverable promotion state machine and idempotent recovery for the rename/SQLite gap.
+6. [Partially complete] Connect the trusted approval callback to the gate, consume immediately before download, and coordinate download/verification/promotion/AVAILABLE transitions.
+7. Invoke recovery automatically at app startup, then implement quotas, cleanup, and deletion.
 8. Add Android device tests for process death, disk errors, rename behavior, and concurrent downloads.
 
 ## Security boundary

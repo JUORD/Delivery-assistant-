@@ -144,8 +144,9 @@ export function createResourceRepository({ database, now = () => Date.now() } = 
         throw new TypeError("Resource SHA-256 digest is invalid.");
       }
       const relativePath = requiredString(resource?.relativePath, "Relative path", 128);
-      if (!RELATIVE_PATH.test(relativePath) || !relativePath.endsWith("." + extension)) {
-        throw new TypeError("Resource relative path is unsafe or does not match its extension.");
+      const expectedRelativePath = `resources/${localResourceId}.${extension}`;
+      if (!RELATIVE_PATH.test(relativePath) || relativePath !== expectedRelativePath) {
+        throw new TypeError("Resource relative path must match its generated local identifier and extension.");
       }
       const timestamp = validTime(now());
 
@@ -211,7 +212,8 @@ export function createResourceRepository({ database, now = () => Date.now() } = 
     async listRecoverableCommits() {
       const rows = await database.getAllAsync(
         `SELECT r.local_resource_id, r.relative_path, r.byte_size, r.sha256,
-                o.operation_id, o.candidate_id, o.staging_file_token, o.updated_at
+                r.extension, r.media_type,
+                o.operation_id, o.candidate_id, o.staging_file_token, o.max_bytes, o.updated_at
          FROM resources r
          INNER JOIN download_operations o
            ON o.local_resource_id = r.local_resource_id
