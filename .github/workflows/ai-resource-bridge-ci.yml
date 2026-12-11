@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ai-resource-bridge-ci-${{ github.ref }}
+  group: ai-resource-bridge-ci-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
