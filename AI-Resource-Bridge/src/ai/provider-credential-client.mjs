@@ -1,5 +1,5 @@
 const PROVIDER_ID = /^[a-z][a-z0-9_-]{1,31}$/;
-const API_KEY = /^[^\\r\\n\\u0000]{16,512}$/;
+const API_KEY = /^[^\r\n\u0000]{16,512}$/;
 
 /** JS receives only credential-presence status; plaintext stays in Android Keystore-backed native transport. */
 export function createProviderCredentialClient(nativeModule) {
