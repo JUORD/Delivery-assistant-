@@ -258,6 +258,38 @@ export function createNativeResourceStorageClient(nativeModule) {
         validatedExtension: response.validatedExtension,
         contentType: response.contentType
       });
+    },
+
+    async listStagingFiles() {
+      if (typeof nativeModule.listStagingFiles !== "function") {
+        throw new TypeError("Native staging listing is unavailable.");
+      }
+      const entries = await nativeModule.listStagingFiles();
+      if (!Array.isArray(entries) || entries.length > 4096) {
+        throw new TypeError("Native staging listing is invalid.");
+      }
+      return Object.freeze(entries.flatMap(entry => {
+        if (!entry || typeof entry !== "object" ||
+            typeof entry.token !== "string" || !TEMP_FILE_TOKEN.test(entry.token) ||
+            entry.kind !== "staging-file" || typeof entry.isRegularFile !== "boolean" ||
+            !Number.isSafeInteger(entry.modifiedAt) || entry.modifiedAt < 0) return [];
+        return [Object.freeze({
+          token: entry.token,
+          kind: "staging-file",
+          isRegularFile: entry.isRegularFile,
+          modifiedAt: entry.modifiedAt
+        })];
+      }));
+    },
+
+    deleteTempFile(token) {
+      if (typeof token !== "string" || !TEMP_FILE_TOKEN.test(token)) {
+        throw new TypeError("Temporary file token is invalid.");
+      }
+      if (typeof nativeModule.deleteTempFile !== "function") {
+        throw new TypeError("Native staging deletion is unavailable.");
+      }
+      return nativeModule.deleteTempFile(token);
     }
   });
 }
