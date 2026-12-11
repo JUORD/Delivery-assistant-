@@ -79,7 +79,7 @@ export default function App() {
     });
   }, [initializedStorage, refreshLibrary]);
 
-  const confirmDelete = (item: AvailableResourceRecord) => {
+  const confirmDelete = (item: AvailableLibraryResourceRecord) => {
     if (!initializedStorage?.deletionService) {
       Alert.alert("الحذف غير متاح", "خدمة الحذف الآمن غير متاحة في هذه النسخة.");
       return;
@@ -114,7 +114,7 @@ export default function App() {
     );
   };
 
-  const renderResource = ({ item }: { item: AvailableResourceRecord }) => {
+  const renderResource = ({ item }: { item: AvailableLibraryResourceRecord }) => {
     const deleting = deletingId === item.local_resource_id;
     return (
       <View style={styles.resourceCard}>
@@ -155,7 +155,7 @@ export default function App() {
           <Text style={styles.empty}>لا توجد موارد محفوظة حاليًا. ستظهر الملفات التي يتم تنزيلها والتحقق منها هنا.</Text>
         ) : (
           <FlatList
-            data={resources as AvailableResourceRecord[]}
+            data={resources as AvailableLibraryResourceRecord[]}
             keyExtractor={item => item.local_resource_id}
             renderItem={renderResource}
             style={styles.list}
