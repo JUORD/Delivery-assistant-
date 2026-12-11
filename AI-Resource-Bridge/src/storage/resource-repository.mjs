@@ -108,7 +108,7 @@ export function createResourceRepository({ database, now = () => Date.now() } = 
       const sourceId = requiredString(resource?.sourceId, "Source ID", 128);
       const sourceUrl = requiredString(resource?.sourceUrl, "Source URL", 2048);
       const displayName = requiredString(resource?.displayName, "Display name", 256);
-      if (displayName.includes("/") || displayName.includes("\\\\") ||
+      if (displayName.includes("/") || displayName.includes(String.fromCharCode(92)) ||
           [...displayName].some(character => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127) ||
           displayName === "." || displayName === "..") {
         throw new TypeError("Display name contains unsafe characters.");
