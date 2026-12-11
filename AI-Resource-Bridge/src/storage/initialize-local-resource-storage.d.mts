@@ -8,6 +8,7 @@ export interface InitializedLocalResourceStorage {
   readonly repository: ResourceRepository;
   readonly recoveryResult: ResourceRecoveryResult;
   readonly staleOperationRecovery: Readonly<{ failed: number; cutoff: number }>;
+  readonly deletionRecovery: Readonly<{ checked: number; deleted: number; quarantined: number; pending: number }>;
   readonly stagingCleanup: Readonly<{
     available?: false;
     reason?: string;
@@ -24,5 +25,5 @@ export interface InitializedLocalResourceStorage {
 }
 export declare function initializeLocalResourceStorage(options: {
   database: ExpoSQLiteDatabaseLike;
-  storageClient: Pick<NativeResourceStorageClient, "promoteTempFile"> & Partial<Pick<NativeResourceStorageClient, "listStagingFiles" | "deleteTempFile">>;
+  storageClient: Pick<NativeResourceStorageClient, "promoteTempFile" | "deleteCommittedResource"> & Partial<Pick<NativeResourceStorageClient, "listStagingFiles" | "deleteTempFile">>;
 }): Promise<InitializedLocalResourceStorage>;
