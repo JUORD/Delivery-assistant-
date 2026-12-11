@@ -144,8 +144,9 @@ export function createResourceRepository({ database, now = () => Date.now() } = 
         throw new TypeError("Resource SHA-256 digest is invalid.");
       }
       const relativePath = requiredString(resource?.relativePath, "Relative path", 128);
-      if (!RELATIVE_PATH.test(relativePath) || !relativePath.endsWith("." + extension)) {
-        throw new TypeError("Resource relative path is unsafe or does not match its extension.");
+      const expectedRelativePath = `resources/${localResourceId}.${extension}`;
+      if (!RELATIVE_PATH.test(relativePath) || relativePath !== expectedRelativePath) {
+        throw new TypeError("Resource relative path must match its generated local identifier and extension.");
       }
       const timestamp = validTime(now());
 
