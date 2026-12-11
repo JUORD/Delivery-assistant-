@@ -92,7 +92,7 @@ internal class AiProviderCredentialVault(context: Context) {
   }
 
   private fun validateApiKey(value: String) {
-    require(value.length in 16..512 && value.none { it == '\\r' || it == '\\n' || it == '\\u0000' }) {
+    require(value.length in 16..512 && value.none { it == '\r' || it == '\n' || it == '\u0000' }) {
       "Provider API key is invalid."
     }
   }
