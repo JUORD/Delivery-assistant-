@@ -26,6 +26,7 @@ internal class AiProviderCredentialVault(context: Context) {
     validateApiKey(apiKey)
     val cipher = Cipher.getInstance(TRANSFORMATION)
     cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+    cipher.updateAAD(providerId.toByteArray(Charsets.UTF_8))
     val encrypted = cipher.doFinal(apiKey.toByteArray(Charsets.UTF_8))
     val iv = cipher.iv
     require(iv.size == GCM_IV_BYTES) { "Credential encryption IV is invalid." }
@@ -50,6 +51,7 @@ internal class AiProviderCredentialVault(context: Context) {
     val ciphertext = packed.copyOfRange(GCM_IV_BYTES, packed.size)
     val cipher = Cipher.getInstance(TRANSFORMATION)
     cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+    cipher.updateAAD(providerId.toByteArray(Charsets.UTF_8))
     val plaintext = cipher.doFinal(ciphertext)
     val value = plaintext.toString(Charsets.UTF_8)
     validateApiKey(value)
