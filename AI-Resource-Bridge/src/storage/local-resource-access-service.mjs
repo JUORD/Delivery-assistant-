@@ -79,7 +79,13 @@ export function createLocalResourceAccessService({
         throw new Error("Native resource access grant is invalid.");
       }
 
-      const handleId = assertFactoryValue(handleIdFactory(), HANDLE_ID, "Handle ID");
+      let handleId;
+      try {
+        handleId = assertFactoryValue(handleIdFactory(), HANDLE_ID, "Handle ID");
+      } catch (error) {
+        await storageClient.revokeResourceAccessGrant({ accessToken: grant.accessToken }).catch(() => {});
+        throw error;
+      }
       if (handles.has(handleId)) {
         await storageClient.revokeResourceAccessGrant({ accessToken: grant.accessToken }).catch(() => {});
         throw new Error("Handle ID collision.");
