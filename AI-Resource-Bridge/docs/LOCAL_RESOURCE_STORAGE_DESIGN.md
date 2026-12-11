@@ -16,9 +16,9 @@ Partially implemented foundation. Expo SDK 58 compatible `expo-sqlite` and `expo
 
 Use an app-private directory with separate staging and committed areas:
 
-- `cache/resource-downloads/staging/`: temporary in-progress files; never returned by `get_local_resource`.
-- `files/resources/`: committed files; only files with a matching `AVAILABLE` database row are visible.
-- `files/resources/.quarantine/`: files whose metadata, signature, or integrity state is uncertain.
+- `cacheDir/delivery-assistant/resource-downloads/`: native temporary staging files; never returned by `get_local_resource`.
+- `filesDir/delivery-assistant/resources/`: committed files; only files with a matching `AVAILABLE` database row are visible.
+- `filesDir/delivery-assistant/resources/.quarantine/`: files whose metadata, signature, or integrity state is uncertain.
 
 Generate filenames from an application-owned random local resource ID, not from remote filenames or URL paths. Keep the original display name only as sanitized metadata. Do not use external/shared storage for this pipeline.
 
