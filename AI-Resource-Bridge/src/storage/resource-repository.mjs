@@ -103,7 +103,7 @@ export function createResourceRepository({ database, now = () => Date.now() } = 
     async prepareCommit({ operationId, stagingFileToken, resource }) {
       if (!OPERATION_ID.test(operationId ?? "")) throw new TypeError("Operation ID format is invalid.");
       if (typeof stagingFileToken !== "string" ||
-          !/^resource-[A-Za-z0-9_-]{3,80}\\.part$/.test(stagingFileToken)) {
+          !/^resource-[A-Za-z0-9_-]{3,80}\.part$/.test(stagingFileToken)) {
         throw new TypeError("Staging file token is invalid.");
       }
       const localResourceId = requiredString(resource?.localResourceId, "Local resource ID", 80);
