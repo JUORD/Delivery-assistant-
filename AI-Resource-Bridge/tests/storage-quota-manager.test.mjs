@@ -92,3 +92,16 @@ test("rejects malformed identifiers and unsafe quota values", async () => {
   const quota = createStorageQuotaManager({ database: db, quotaBytes: 1000 });
   await assert.rejects(quota.reserve({ operationId: "../unsafe", bytes: 20 }), /Operation ID/);
 });
+
+
+test("quota snapshots read usage and reservations inside one exclusive transaction", async () => {
+  const { db } = databaseHarness({ used: 125 });
+  const quota = createStorageQuotaManager({ database: db, quotaBytes: 1000 });
+  db.getFirstAsync = async () => {
+    throw new Error("Snapshot must not issue independent database reads.");
+  };
+  const snapshot = await quota.getSnapshot();
+  assert.deepEqual(snapshot, {
+    quotaBytes: 1000, usedBytes: 125, reservedBytes: 0, availableBytes: 875
+  });
+});
