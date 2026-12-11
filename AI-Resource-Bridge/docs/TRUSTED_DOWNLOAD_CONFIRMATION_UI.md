@@ -21,3 +21,19 @@ This component is a UI building block only. The current application has no live 
 ## Limitations
 
 This component does not verify URLs, resolve DNS, inspect file signatures, authorize network access, or perform downloads. Those responsibilities remain in the security and native transport layers.
+
+
+## Approval-to-native-download bridge
+
+`src/security/approved-download-executor.mjs` connects the explicit UI callback to the one-time approval gate and native streaming client. The callback must call `approveAndDownload(binding)` only after the user presses the approval button.
+
+The executor:
+1. Copies and validates the inspected candidate binding.
+2. Re-resolves and validates the exact inspected URL after the user press.
+3. Issues and immediately consumes a one-time approval for the same candidate ID, URL, extension, and byte cap.
+4. Sends one native GET request using the newly validated pinned addresses, a bounded timeout, the same byte cap, and automatic redirects disabled.
+5. Accepts only a native response containing a temporary file token, matching validated extension, bounded byte count, and SHA-256 digest.
+
+Redirects are rejected rather than followed. A redirect changes the destination and therefore requires a new inspection and a fresh explicit user approval. This initial executor does not promote the temporary file into permanent storage; that remains a separate storage/recovery implementation.
+
+The executor is a building block, not a live app integration. There is still no provider-backed candidate flow mounted in `App.tsx`, and no claim is made that a downloaded temporary file is yet a durable local resource.
