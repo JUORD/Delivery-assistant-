@@ -50,17 +50,21 @@ test("migrates SQLite before constructing repository and replaying recovery", as
   });
   assert.equal(result.ready, true);
   assert.equal(result.recoveryResult.checked, 0);
+  assert.equal(result.staleOperationRecovery.failed, 0);
+  assert.deepEqual(result.stagingCleanup, { available: false, reason: "NATIVE_STAGING_CLEANUP_UNAVAILABLE" });
   assert.deepEqual(result.quotaReconciliation, { committed: 0, released: 0 });
   assert.equal(typeof result.quotaManager.reserve, "function");
   assert.equal(typeof result.repository.createOperation, "function");
   const migrationIndex = h.calls.findIndex(call => call[0] === "transaction.exec" && call[1].includes("CREATE TABLE"));
   const recoveryIndex = h.calls.findIndex(call => call[0] === "database.getAll");
   const quotaInitIndex = h.calls.findIndex(call => call[0] === "database.exec" && call[1].includes("storage_quota_reservations"));
+  const staleIndex = h.calls.findIndex(call => call[0] === "transaction.run" && call[1].includes("STALE_OPERATION_EXPIRED"));
   const reconciliationIndex = h.calls.findIndex(call => call[0] === "transaction.run" && call[1].includes("SELECT o.operation_id"));
   assert.ok(migrationIndex >= 0);
   assert.ok(quotaInitIndex > migrationIndex);
   assert.ok(recoveryIndex > quotaInitIndex);
-  assert.ok(reconciliationIndex > recoveryIndex);
+  assert.ok(staleIndex > recoveryIndex);
+  assert.ok(reconciliationIndex > staleIndex);
 });
 
 test("does not start recovery when schema migration fails", async () => {
@@ -79,4 +83,32 @@ test("requires a native storage client before touching the database", async () =
     storageClient: {}
   }), /native resource storage client is required/);
   assert.equal(h.calls.length, 0);
+});
+
+test("runs bounded staging cleanup after recovery and before quota reconciliation", async () => {
+  const h = databaseHarness();
+  const deleted = [];
+  const result = await initializeLocalResourceStorage({
+    database: h.database,
+    storageClient: {
+      async promoteTempFile() { throw new Error("no rows expected"); },
+      async listStagingFiles() {
+        return [{
+          token: "resource-old123.part",
+          kind: "staging-file",
+          isRegularFile: true,
+          modifiedAt: 1
+        }];
+      },
+      deleteTempFile(token) { deleted.push(token); return true; }
+    }
+  });
+  assert.deepEqual(deleted, ["resource-old123.part"]);
+  assert.equal(result.stagingCleanup.deleted, 1);
+  const recoveryIndex = h.calls.findIndex(call => call[0] === "database.getAll");
+  const staleIndex = h.calls.findIndex(call => call[0] === "transaction.run" && call[1].includes("STALE_OPERATION_EXPIRED"));
+  const reconciliationIndex = h.calls.findIndex(call => call[0] === "transaction.run" && call[1].includes("SELECT o.operation_id"));
+  assert.ok(recoveryIndex >= 0);
+  assert.ok(staleIndex > recoveryIndex);
+  assert.ok(reconciliationIndex > staleIndex);
 });
