@@ -4,6 +4,9 @@ import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import android.util.Base64
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -26,7 +29,8 @@ internal class SecureHttpTransport(
     PinnedDns(hostname, addresses)
   },
   private val allowedHttpsPort: Int = 443,
-  private val configureClientForTesting: (OkHttpClient.Builder) -> Unit = {}
+  private val configureClientForTesting: (OkHttpClient.Builder) -> Unit = {},
+  private val credentialReader: (String) -> String = { throw IllegalStateException("Provider credentials are unavailable.") }
 ) {
   init {
     require(allowedHttpsPort in 1..65535) { "Configured HTTPS port is invalid." }
@@ -114,8 +118,22 @@ internal class SecureHttpTransport(
       client = builtClient
 
       val builder = Request.Builder().url(request.url)
-      if (request.method == "HEAD") builder.head() else builder.get()
       request.headers.forEach { (name, value) -> builder.header(name, value) }
+      when (request.method) {
+        "HEAD" -> builder.head()
+        "GET" -> builder.get()
+        "POST" -> {
+          val body = request.body ?: throw IllegalArgumentException("POST request body is required.")
+          val apiKey = credentialReader(request.credentialAlias
+            ?: throw IllegalArgumentException("Provider credential alias is required."))
+          require(apiKey.length in 16..512 && !apiKey.contains('\\r') && !apiKey.contains('\\n')) {
+            "Stored provider credentials are invalid."
+          }
+          builder.header("Authorization", "Bearer $apiKey")
+          builder.post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
+        }
+        else -> throw IllegalArgumentException("HTTP method is not allowed.")
+      }
 
       val call = builtClient.newCall(builder.build())
       synchronized(lifecycleLock) {
@@ -185,7 +203,9 @@ internal class SecureHttpTransport(
     val method: String,
     val headers: Map<String, String>,
     val timeoutMs: Int,
-    val maxBytes: Int
+    val maxBytes: Int,
+    val credentialAlias: String?,
+    val body: ByteArray?
   )
 
   private fun validateRequest(input: Map<String, Any?>): ValidatedRequest {
@@ -223,7 +243,31 @@ internal class SecureHttpTransport(
 
     val method = input["method"] as? String
       ?: throw IllegalArgumentException("HTTP method is required.")
-    require(method == "GET" || method == "HEAD") { "HTTP method is not allowed." }
+    require(method == "GET" || method == "HEAD" || method == "POST") { "HTTP method is not allowed." }
+    val credentialAlias = if (method == "POST") {
+      val alias = input["credentialAlias"] as? String
+        ?: throw IllegalArgumentException("Provider credential alias is required.")
+      require(alias.matches(Regex("^[a-z][a-z0-9_-]{1,31}$"))) { "Provider credential alias is invalid." }
+      alias
+    } else {
+      require(input["credentialAlias"] == null && input["bodyBase64"] == null) {
+        "GET and HEAD requests cannot include provider credentials or a request body."
+      }
+      null
+    }
+    val body = if (method == "POST") {
+      val encoded = input["bodyBase64"] as? String
+        ?: throw IllegalArgumentException("POST request body is required.")
+      require(encoded.length <= MAX_POST_BODY_BASE64 && encoded.length % 4 == 0) {
+        "POST request body exceeds the allowed limit."
+      }
+      val decoded = try { Base64.decode(encoded, Base64.DEFAULT) }
+      catch (_: IllegalArgumentException) { throw IllegalArgumentException("POST request body encoding is invalid.") }
+      require(decoded.isNotEmpty() && decoded.size <= MAX_POST_BODY_BYTES) {
+        "POST request body exceeds the allowed limit."
+      }
+      decoded
+    } else null
 
     require(input["automaticRedirects"] == false) {
       "Automatic redirects must be disabled."
@@ -252,18 +296,26 @@ internal class SecureHttpTransport(
       val name = rawName as? String ?: throw IllegalArgumentException("Header name is invalid.")
       val value = rawValue as? String ?: throw IllegalArgumentException("Header value is invalid.")
       val normalizedName = name.lowercase(Locale.ROOT)
-      require(normalizedName == "accept" || normalizedName == "accept-language") {
+      require(normalizedName == "accept" || normalizedName == "accept-language" || (method == "POST" && normalizedName == "content-type")) {
         "Request header is not allowed."
       }
       require(value.length <= 256 && !value.contains('\r') && !value.contains('\n')) {
         "Request header value is invalid."
       }
-      headers[if (normalizedName == "accept") "Accept" else "Accept-Language"] = value
+      if (normalizedName == "content-type") {
+        require(value.equals("application/json", ignoreCase = true) ||
+          value.equals("application/json; charset=utf-8", ignoreCase = true)) {
+          "Only JSON provider requests are allowed."
+        }
+        headers["Content-Type"] = "application/json; charset=utf-8"
+      } else {
+        headers[if (normalizedName == "accept") "Accept" else "Accept-Language"] = value
+      }
     }
 
     return ValidatedRequest(
       requestId, url, hostname.lowercase(Locale.ROOT), addresses,
-      method, headers, timeoutMs, maxBytes
+      method, headers, timeoutMs, maxBytes, credentialAlias, body
     )
   }
 
@@ -277,5 +329,7 @@ internal class SecureHttpTransport(
     val REQUEST_ID = Regex("^secure-http-[0-9]{1,12}$")
     const val MAX_PENDING_CANCELLATIONS = 128
     const val MAX_COMPLETED_REQUEST_IDS = 512
+    const val MAX_POST_BODY_BYTES = 1024 * 1024
+    const val MAX_POST_BODY_BASE64 = ((MAX_POST_BODY_BYTES + 2) / 3) * 4
   }
 }
