@@ -117,20 +117,27 @@ export function createStorageQuotaManager({ database, quotaBytes = 512 * 1024 * 
   }
 
   async function getSnapshot() {
-    const [used, reserved] = await Promise.all([
-      database.getFirstAsync("SELECT COALESCE(SUM(byte_size), 0) AS bytes FROM resources WHERE state IN ('AVAILABLE', 'DELETE_PENDING')"),
-      database.getFirstAsync("SELECT COALESCE(SUM(reserved_bytes), 0) AS bytes FROM storage_quota_reservations WHERE state = 'RESERVED'")
-    ]);
-    const usedBytes = Number(used?.bytes ?? 0);
-    const reservedBytes = Number(reserved?.bytes ?? 0);
-    if (!Number.isSafeInteger(usedBytes) || usedBytes < 0 ||
-        !Number.isSafeInteger(reservedBytes) || reservedBytes < 0 ||
-        usedBytes + reservedBytes > quotaBytes) {
-      throw new Error("Stored quota accounting is invalid or exceeds configured capacity.");
-    }
-    return Object.freeze({
-      quotaBytes, usedBytes, reservedBytes,
-      availableBytes: quotaBytes - usedBytes - reservedBytes
+    // Read both totals under one exclusive transaction so the returned
+    // snapshot cannot combine values from opposite sides of a reservation
+    // or commit that happened between two independent SELECT statements.
+    return database.withExclusiveTransactionAsync(async tx => {
+      const used = await tx.getFirstAsync(
+        "SELECT COALESCE(SUM(byte_size), 0) AS bytes FROM resources WHERE state IN ('AVAILABLE', 'DELETE_PENDING')"
+      );
+      const reserved = await tx.getFirstAsync(
+        "SELECT COALESCE(SUM(reserved_bytes), 0) AS bytes FROM storage_quota_reservations WHERE state = 'RESERVED'"
+      );
+      const usedBytes = Number(used?.bytes ?? 0);
+      const reservedBytes = Number(reserved?.bytes ?? 0);
+      if (!Number.isSafeInteger(usedBytes) || usedBytes < 0 ||
+          !Number.isSafeInteger(reservedBytes) || reservedBytes < 0 ||
+          usedBytes + reservedBytes > quotaBytes) {
+        throw new Error("Stored quota accounting is invalid or exceeds configured capacity.");
+      }
+      return Object.freeze({
+        quotaBytes, usedBytes, reservedBytes,
+        availableBytes: quotaBytes - usedBytes - reservedBytes
+      });
     });
   }
 
