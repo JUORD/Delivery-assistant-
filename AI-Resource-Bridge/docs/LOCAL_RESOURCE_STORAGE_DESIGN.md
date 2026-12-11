@@ -122,8 +122,8 @@ If the process stops between steps 6 and 8, recovery sees `COMMITTING` and check
 
 1. [Partially complete] Add and pin `expo-sqlite` compatible with the project's Expo SDK and implement the version-1 schema migration.
 2. [Partially complete] Add schema migrations and typed repository methods for operation creation, conditional state transitions, commit preparation, AVAILABLE promotion metadata, and recovery queries.
-3. Implement an app-private storage adapter and safe path resolver.
-4. Extend native streaming to write into a controlled staging directory and return opaque staging tokens, not arbitrary paths.
+3. [Partially complete] Implement the Android native promotion primitive and app-private path validation. The application-level storage adapter and safe path resolver remain to be completed.
+4. [Partially complete] Native streaming writes into a controlled staging directory and returns opaque staging tokens; a native promotion method now moves validated files into the private resources directory.
 5. Implement the recoverable promotion state machine.
 6. Connect the trusted UI approval callback to the approval gate and consume immediately before download.
 7. Implement startup reconciliation, quotas, cleanup, and deletion.
