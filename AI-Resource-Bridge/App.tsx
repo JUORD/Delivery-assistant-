@@ -12,7 +12,7 @@ import {
 import { openDatabaseAsync } from "expo-sqlite";
 import { nativeResourceStorageClient } from "./modules/secure-http-transport";
 import { initializeLocalResourceStorage } from "./src/storage/initialize-local-resource-storage.mjs";
-import type { AvailableResourceRecord } from "./src/storage/resource-repository.mjs";
+import type { AvailableLibraryResourceRecord } from "./src/storage/resource-repository.mjs";
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -24,7 +24,7 @@ export default function App() {
   const [storageStatus, setStorageStatus] = useState("جارٍ تهيئة التخزين المحلي...");
   const [recoveryStatus, setRecoveryStatus] = useState("يتم فحص العمليات غير المكتملة");
   const [maintenanceStatus, setMaintenanceStatus] = useState("يتم فحص الملفات المؤقتة والعمليات المتوقفة");
-  const [resources, setResources] = useState<readonly AvailableResourceRecord[]>([]);
+  const [resources, setResources] = useState<readonly AvailableLibraryResourceRecord[]>([]);
   const [initializedStorage, setInitializedStorage] = useState<Awaited<ReturnType<typeof initializeLocalResourceStorage>> | null>(null);
   const [loadingLibrary, setLoadingLibrary] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
