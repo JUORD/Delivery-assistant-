@@ -49,6 +49,7 @@ export interface ResourceRepository {
     readonly operationId: string; readonly localResourceId: string;
     readonly state: "AVAILABLE"; readonly updatedAt: number;
   }>;
+  listAvailableResources(): Promise<readonly AvailableResourceRecord[]>;
   getAvailableResource(localResourceId: string): Promise<AvailableResourceRecord | null>;
   markUnavailable(input: {
     localResourceId: string;
