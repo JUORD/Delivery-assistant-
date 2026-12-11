@@ -106,7 +106,7 @@ internal class SecureDownloadFileWriter(private val tempDirectory: File) {
     }
     val root = tempDirectory.canonicalFile
     val children = root.listFiles() ?: throw IOException("Could not inspect the staging directory.")
-    return children.mapNotNull { child ->
+    return children.asSequence().mapNotNull { child ->
       if (!TEMP_TOKEN.matches(child.name)) return@mapNotNull null
       val canonical = try { child.canonicalFile } catch (_: IOException) {
         return@mapNotNull null
@@ -120,7 +120,9 @@ internal class SecureDownloadFileWriter(private val tempDirectory: File) {
         "isRegularFile" to child.isFile,
         "modifiedAt" to child.lastModified().coerceAtLeast(0L)
       )
-    }
+    }.sortedWith(compareBy<Map<String, Any>> { it["modifiedAt"] as Long }.thenBy { it["token"] as String })
+      .take(MAX_LISTED_STAGING_ENTRIES)
+      .toList()
   }
 
   fun deleteTempFile(token: String): Boolean {
@@ -139,6 +141,7 @@ internal class SecureDownloadFileWriter(private val tempDirectory: File) {
   private companion object {
     const val BUFFER_SIZE = 16 * 1024
     const val MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024
+    const val MAX_LISTED_STAGING_ENTRIES = 4096
     const val TEMP_PREFIX = "resource-"
     const val TEMP_SUFFIX = ".part"
     val TEMP_TOKEN = Regex("^resource-[A-Za-z0-9_-]{3,80}\\.part$")
