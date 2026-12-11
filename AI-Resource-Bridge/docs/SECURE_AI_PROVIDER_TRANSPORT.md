@@ -11,7 +11,7 @@ This change adds an OpenAI Chat Completions-compatible client and a bounded tool
 - Ciphertext is stored in app-private SharedPreferences.
 - JavaScript can query whether a provider is configured or delete its credentials; it cannot read them back.
 - The key is injected into the HTTPS Authorization header only inside the native transport.
-- Credentials are never added to model messages, tool schemas, logs, or error text.
+- Credentials are never added to model messages, tool schemas, logs, or error text. This design reduces exposure but cannot guarantee plaintext is absent from process memory during initial entry.
 
 This does not protect a key from a fully compromised/rooted device or malicious code running inside the app process. Device-level security and runtime integrity remain out of scope.
 
