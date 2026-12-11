@@ -32,7 +32,7 @@ export function createCommittedResourceDeletionService({ repository, storageClie
       if (RESOURCE_ID.test(row?.local_resource_id ?? "")) {
         await repository.quarantinePendingDeletion({ localResourceId: row.local_resource_id });
       }
-      return Object.freeze({ localResourceId: row?.local_resource_id ?? null, state: "QUARANTINED" });
+      return Object.freeze({ localResourceId: row?.local_resource_id ?? null, state: RESOURCE_ID.test(row?.local_resource_id ?? "") ? "QUARANTINED" : "PENDING" });
     }
     const result = await storageClient.deleteCommittedResource({
       localResourceId: row.local_resource_id,
@@ -71,7 +71,8 @@ export function createCommittedResourceDeletionService({ repository, storageClie
         try {
           const result = await process(row);
           if (result.state === "DELETED") deleted += 1;
-          else quarantined += 1;
+          else if (result.state === "QUARANTINED") quarantined += 1;
+          else pending += 1;
         } catch {
           pending += 1;
         }
