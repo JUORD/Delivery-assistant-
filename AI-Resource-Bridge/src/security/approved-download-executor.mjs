@@ -70,12 +70,12 @@ export function createApprovedDownloadExecutor({ gate, guard, nativeClient } = {
         frozenBinding.inspectedUrl
       );
 
-      const approval = gate.issue(frozenBinding);
-      const authorized = gate.consume({ token: approval.token, ...frozenBinding });
-      if (!authorized) throw new Error("The download approval could not be verified.");
       if (onApprovalConsumed !== undefined && typeof onApprovalConsumed !== "function") {
         throw new TypeError("Approval-consumed callback is invalid.");
       }
+      const approval = gate.issue(frozenBinding);
+      const authorized = gate.consume({ token: approval.token, ...frozenBinding });
+      if (!authorized) throw new Error("The download approval could not be verified.");
       if (onApprovalConsumed) await onApprovalConsumed(Date.now());
 
       const requestId = "secure-http-" + (++nextRequestId);
