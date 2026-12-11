@@ -1,6 +1,7 @@
 import { migrateResourceStorage } from "./schema.mjs";
 import { createResourceRepository } from "./resource-repository.mjs";
 import { createLocalResourceRecoveryService } from "./local-resource-recovery-service.mjs";
+import { createStorageQuotaManager } from "./storage-quota-manager.mjs";
 
 /**
  * Initializes the persistent metadata store and replays interrupted COMMITTING
@@ -15,13 +16,18 @@ export async function initializeLocalResourceStorage({ database, storageClient }
   }
 
   await migrateResourceStorage(database);
+  const quotaManager = createStorageQuotaManager({ database });
+  await quotaManager.initialize();
   const repository = createResourceRepository({ database });
   const recovery = createLocalResourceRecoveryService({ repository, storageClient });
   const recoveryResult = await recovery.recover();
+  const quotaReconciliation = await quotaManager.reconcile();
 
   return Object.freeze({
     repository,
+    quotaManager,
     recoveryResult,
+    quotaReconciliation,
     ready: true
   });
 }

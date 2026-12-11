@@ -19,7 +19,7 @@ const temporary = Object.freeze({
   validatedExtension: "glb"
 });
 
-function harness({ failPromotion = false, failMarkAvailable = false } = {}) {
+function harness({ failPromotion = false, failMarkAvailable = false, failQuotaCommit = false } = {}) {
   const events = [];
   const transitions = [];
   const calls = [];
@@ -59,9 +59,19 @@ function harness({ failPromotion = false, failMarkAvailable = false } = {}) {
     }
   };
   const cleaned = [];
+  const quotaManager = {
+    async reserve(input) { events.push("quota:reserve"); calls.push(["quotaReserve", input]); },
+    async commit(input) {
+      events.push("quota:commit");
+      calls.push(["quotaCommit", input]);
+      if (failQuotaCommit) throw new Error("simulated quota ledger failure");
+    },
+    async release(input) { events.push("quota:release"); calls.push(["quotaRelease", input]); }
+  };
   const service = createLocalResourceDownloadService({
     repository, executor, storageClient,
     cleanupTempFile: async token => { cleaned.push(token); },
+    quotaManager,
     idFactory: kind => {
       idCount += 1;
       return kind === "operation"
@@ -76,11 +86,12 @@ test("runs approval, streaming, verification, atomic promotion, then AVAILABLE i
   const h = harness();
   const result = await h.service.download(binding, metadata);
   assert.deepEqual(h.events, [
-    "create", "approval-consumed", "transition:DOWNLOADING",
+    "create", "quota:reserve", "approval-consumed", "transition:DOWNLOADING",
     "native-download-complete", "transition:VERIFYING", "prepareCommit",
-    "promote", "markAvailable"
+    "promote", "markAvailable", "quota:commit"
   ]);
   assert.equal(result.state, "AVAILABLE");
+  assert.equal(result.quotaReconciliationPending, false);
   assert.equal(result.localResourceId, "local-0000000000000002");
   assert.equal(h.transitions[0].approvalConsumedAt, 1234);
   assert.equal(h.transitions[0].from, "AWAITING_APPROVAL");
@@ -104,6 +115,11 @@ test("fails closed and cleans staging when verification or promotion preparation
     },
     storageClient: { async promoteTempFile() { throw new Error("must not run"); } },
     cleanupTempFile: async token => h.cleaned.push(token),
+    quotaManager: {
+      async reserve() { h.events.push("quota:reserve"); },
+      async commit() { h.events.push("quota:commit"); },
+      async release() { h.events.push("quota:release"); }
+    },
     idFactory: kind => kind === "operation"
       ? "op-0000000000000001" : "local-0000000000000002"
   });
@@ -131,4 +147,67 @@ test("rejects unsafe inspected metadata before creating an operation", async () 
   const h = harness();
   await assert.rejects(h.service.download(binding, { ...metadata, displayName: "" }), /metadata is invalid/);
   assert.deepEqual(h.events, []);
+});
+
+
+test("releases a reservation when approval or verification fails before COMMITTING", async () => {
+  const h = harness();
+  const service = createLocalResourceDownloadService({
+    repository: {
+      async createOperation() {},
+      async transitionOperation(input) { h.transitions.push(input); },
+      async prepareCommit() {},
+      async markAvailable() {}
+    },
+    executor: { async approveAndDownload() { throw new Error("user cancelled"); } },
+    storageClient: { async promoteTempFile() {} },
+    cleanupTempFile: async token => h.cleaned.push(token),
+    quotaManager: {
+      async reserve() { h.events.push("quota:reserve"); },
+      async commit() {},
+      async release() { h.events.push("quota:release"); }
+    },
+    idFactory: kind => kind === "operation"
+      ? "op-0000000000000001" : "local-0000000000000002"
+  });
+  await assert.rejects(service.download(binding, metadata), /user cancelled/);
+  assert.ok(h.events.includes("quota:release"));
+  assert.equal(h.transitions.at(-1).to, "FAILED");
+});
+
+test("returns an available resource and marks quota reconciliation pending if ledger commit fails", async () => {
+  const h = harness({ failQuotaCommit: true });
+  const result = await h.service.download(binding, metadata);
+  assert.equal(result.state, "AVAILABLE");
+  assert.equal(result.quotaReconciliationPending, true);
+  assert.equal(h.events.at(-1), "quota:commit");
+  assert.equal(h.cleaned.length, 0);
+});
+
+
+test("fails before approval and native download when the quota reservation is denied", async () => {
+  const transitions = [];
+  let executorCalls = 0;
+  const service = createLocalResourceDownloadService({
+    repository: {
+      async createOperation() {},
+      async transitionOperation(input) { transitions.push(input); },
+      async prepareCommit() {},
+      async markAvailable() {}
+    },
+    executor: { async approveAndDownload() { executorCalls += 1; } },
+    storageClient: { async promoteTempFile() {} },
+    cleanupTempFile: async () => {},
+    quotaManager: {
+      async reserve() { throw new Error("Insufficient local storage quota."); },
+      async commit() {},
+      async release() {}
+    },
+    idFactory: kind => kind === "operation"
+      ? "op-0000000000000001" : "local-0000000000000002"
+  });
+  await assert.rejects(service.download(binding, metadata), /Insufficient local storage quota/);
+  assert.equal(executorCalls, 0);
+  assert.equal(transitions.at(-1).from, "AWAITING_APPROVAL");
+  assert.equal(transitions.at(-1).to, "FAILED");
 });

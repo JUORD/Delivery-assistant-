@@ -58,7 +58,7 @@ export function createStorageQuotaManager({ database, quotaBytes = 512 * 1024 * 
       }
 
       const used = await tx.getFirstAsync(
-        "SELECT COALESCE(SUM(byte_size), 0) AS bytes FROM resources WHERE state IN ('AVAILABLE', 'DELETE_PENDING')"
+        "SELECT COALESCE(SUM(byte_size), 0) AS bytes FROM resources WHERE state IN ('AVAILABLE', 'DELETE_PENDING', 'QUARANTINED')"
       );
       const reserved = await tx.getFirstAsync(
         "SELECT COALESCE(SUM(reserved_bytes), 0) AS bytes FROM storage_quota_reservations WHERE state = 'RESERVED'"
@@ -119,13 +119,48 @@ export function createStorageQuotaManager({ database, quotaBytes = 512 * 1024 * 
     });
   }
 
+
+  /**
+   * Repairs the safe crash window after a resource became AVAILABLE but before
+   * its reservation was committed, and releases reservations for terminal
+   * failed/cancelled operations. In-flight operations are left untouched.
+   */
+  async function reconcile({ now = Date.now() } = {}) {
+    if (!Number.isSafeInteger(now) || now < 0) throw new TypeError("Timestamp is invalid.");
+    return database.withExclusiveTransactionAsync(async tx => {
+      const committed = await tx.runAsync(
+        `UPDATE storage_quota_reservations
+         SET state = 'COMMITTED', updated_at = ?
+         WHERE state = 'RESERVED' AND operation_id IN (
+           SELECT o.operation_id
+           FROM download_operations o
+           INNER JOIN resources r ON r.local_resource_id = o.local_resource_id
+           WHERE o.state = 'COMPLETED' AND r.state IN ('AVAILABLE', 'DELETE_PENDING', 'QUARANTINED')
+         )`,
+        now
+      );
+      const released = await tx.runAsync(
+        `UPDATE storage_quota_reservations
+         SET state = 'RELEASED', updated_at = ?
+         WHERE state = 'RESERVED' AND operation_id IN (
+           SELECT operation_id FROM download_operations WHERE state IN ('FAILED', 'CANCELLED')
+         )`,
+        now
+      );
+      return Object.freeze({
+        committed: Number(committed?.changes ?? 0),
+        released: Number(released?.changes ?? 0)
+      });
+    });
+  }
+
   async function getSnapshot() {
     // Read both totals under one exclusive transaction so the returned
     // snapshot cannot combine values from opposite sides of a reservation
     // or commit that happened between two independent SELECT statements.
     return database.withExclusiveTransactionAsync(async tx => {
       const used = await tx.getFirstAsync(
-        "SELECT COALESCE(SUM(byte_size), 0) AS bytes FROM resources WHERE state IN ('AVAILABLE', 'DELETE_PENDING')"
+        "SELECT COALESCE(SUM(byte_size), 0) AS bytes FROM resources WHERE state IN ('AVAILABLE', 'DELETE_PENDING', 'QUARANTINED')"
       );
       const reserved = await tx.getFirstAsync(
         "SELECT COALESCE(SUM(reserved_bytes), 0) AS bytes FROM storage_quota_reservations WHERE state = 'RESERVED'"
@@ -144,5 +179,5 @@ export function createStorageQuotaManager({ database, quotaBytes = 512 * 1024 * 
     });
   }
 
-  return Object.freeze({ initialize, reserve, commit, release, getSnapshot });
+  return Object.freeze({ initialize, reserve, commit, release, reconcile, getSnapshot });
 }

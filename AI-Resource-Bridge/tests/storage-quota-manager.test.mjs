@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createStorageQuotaManager } from "../src/storage/storage-quota-manager.mjs";
 
-function databaseHarness({ used = 0, reserved = 0 } = {}) {
+function databaseHarness({ used = 0, reserved = 0, completedOperationIds = [], failedOperationIds = [] } = {}) {
   const reservations = new Map();
   const resources = used;
   const db = {
@@ -26,6 +26,22 @@ function databaseHarness({ used = 0, reserved = 0 } = {}) {
             return { changes: 1 };
           }
           if (sql.startsWith("UPDATE")) {
+            if (sql.includes("SELECT o.operation_id")) {
+              let changes = 0;
+              for (const id of completedOperationIds) {
+                const r = reservations.get(id);
+                if (r?.state === "RESERVED") { r.state = "COMMITTED"; changes += 1; }
+              }
+              return { changes };
+            }
+            if (sql.includes("SELECT operation_id FROM download_operations")) {
+              let changes = 0;
+              for (const id of failedOperationIds) {
+                const r = reservations.get(id);
+                if (r?.state === "RESERVED") { r.state = "RELEASED"; changes += 1; }
+              }
+              return { changes };
+            }
             const r = reservations.get(args[1]);
             if (!r || r.state !== "RESERVED") return { changes: 0 };
             r.state = sql.includes("'COMMITTED'") ? "COMMITTED" : "RELEASED";
@@ -115,4 +131,27 @@ test("rejects corrupted aggregate totals instead of trusting SQLite accounting",
     /Insufficient local storage quota/
   );
   await assert.rejects(quota.getSnapshot(), /accounting is invalid/);
+});
+
+
+test("startup reconciliation commits reservations for AVAILABLE resources and releases terminal failures", async () => {
+  const { db, reservations } = databaseHarness({
+    completedOperationIds: ["operation-001"],
+    failedOperationIds: ["operation-002"]
+  });
+  const quota = createStorageQuotaManager({ database: db, quotaBytes: 1000 });
+  await quota.reserve({ operationId: "operation-001", bytes: 200 });
+  await quota.reserve({ operationId: "operation-002", bytes: 300 });
+  const result = await quota.reconcile({ now: 99 });
+  assert.deepEqual(result, { committed: 1, released: 1 });
+  assert.equal(reservations.get("operation-001").state, "COMMITTED");
+  assert.equal(reservations.get("operation-002").state, "RELEASED");
+});
+
+test("startup reconciliation leaves in-flight reservations untouched", async () => {
+  const { db, reservations } = databaseHarness();
+  const quota = createStorageQuotaManager({ database: db, quotaBytes: 1000 });
+  await quota.reserve({ operationId: "operation-003", bytes: 200 });
+  assert.deepEqual(await quota.reconcile({ now: 100 }), { committed: 0, released: 0 });
+  assert.equal(reservations.get("operation-003").state, "RESERVED");
 });

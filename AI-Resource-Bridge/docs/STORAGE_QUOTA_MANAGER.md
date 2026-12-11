@@ -6,7 +6,7 @@ This change introduces a SQLite-backed reservation ledger. It does not silently 
 
 ## Accounting model
 
-- `usedBytes`: sum of local resources in `AVAILABLE` and `DELETE_PENDING` states.
+- `usedBytes`: sum of local resources in `AVAILABLE`, `DELETE_PENDING`, and `QUARANTINED` states. Quarantined files still occupy disk space and therefore remain charged to the quota.
 - `reservedBytes`: sum of active `RESERVED` download reservations.
 - `availableBytes`: configured application quota minus used and reserved bytes.
 - A reservation is created before a download starts, inside an exclusive SQLite transaction.
@@ -25,6 +25,14 @@ This change introduces a SQLite-backed reservation ledger. It does not silently 
 - Callers must reserve the trusted inspected size cap, not a model-supplied untrusted size.
 - A reservation must be released on cancellation/failure, or reconciled at startup if its operation is terminal.
 
-## Integration requirement
+## Lifecycle integration
 
-The caller must initialize the quota table after database migration, reserve before starting native download, commit only after verified file promotion and database resource transition, and release on failed/cancelled operations. The quota ledger is not yet wired into the download executor or startup recovery in this PR.
+- Local-storage initialization creates the quota ledger after the resource schema migration.
+- Startup first recovers interrupted `COMMITTING` resources, then reconciles reservations against terminal SQLite operation/resource states, and only then reports storage ready.
+- The download service reserves the inspected maximum byte count before starting the approved download.
+- Failures before `COMMITTING` release the reservation and mark the operation failed.
+- The reservation is committed only after native promotion and the SQLite `AVAILABLE` transition both succeed.
+- If the app stops after `AVAILABLE` but before quota commit, startup reconciliation commits the reservation. Failed/cancelled operations release their reservations. In-flight operations are deliberately left reserved.
+- If the quota ledger commit fails after a resource is already `AVAILABLE`, the service returns the usable resource with `quotaReconciliationPending: true`; it does not delete or misreport the committed file.
+
+This is application-quota accounting, not a measurement of device free space. In-flight interrupted operations may retain reservations until a later operation-state recovery policy is implemented.
