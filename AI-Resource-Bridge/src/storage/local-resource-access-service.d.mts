@@ -28,8 +28,13 @@ export interface NativeResourceAccessClient {
   }): Promise<{ readonly accessToken: string; readonly expiresAt: number }>;
   readResourceChunk(input: {
     accessToken: string; offset: number; maxBytes: number;
-  }): Promise<LocalResourceChunk>;
-  revokeResourceAccessGrant(input: { accessToken: string }): Promise<void>;
+  }): Promise<{
+    readonly offset: number;
+    readonly byteCount: number;
+    readonly dataBase64: string;
+    readonly eof: boolean;
+  }>;
+  revokeResourceAccessGrant(input: { accessToken: string }): Promise<boolean>;
 }
 export interface LocalResourceAccessService {
   createHandle(localResourceId: string): Promise<LocalResourceAccessHandle | null>;
