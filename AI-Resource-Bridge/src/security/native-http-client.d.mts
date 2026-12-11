@@ -8,6 +8,7 @@ export interface ExpoSecureHttpModule {
   }>;
   downloadToTempFile(request: NativeFileDownloadRequest): Promise<NativeFileDownloadResponse>;
   deleteTempFile(token: string): boolean;
+  listStagingFiles(): Promise<readonly NativeStagingEntry[]>;
   cancel(requestId: string): void;
   createApprovalToken(): string;
   promoteTempFile(request: NativeResourcePromotionRequest): Promise<NativeResourcePromotionResponse>;
