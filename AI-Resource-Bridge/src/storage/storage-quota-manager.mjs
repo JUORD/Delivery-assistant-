@@ -69,7 +69,10 @@ export function createStorageQuotaManager({ database, quotaBytes = 512 * 1024 * 
           !Number.isSafeInteger(reservedBytes) || reservedBytes < 0) {
         throw new Error("Stored quota accounting is invalid.");
       }
-      if (usedBytes + reservedBytes + bytes > quotaBytes) {
+      // Subtraction-based checks avoid unsafe integer addition even if a
+      // corrupted or unexpectedly large SQLite aggregate is returned.
+      if (usedBytes > quotaBytes || reservedBytes > quotaBytes - usedBytes ||
+          bytes > quotaBytes - usedBytes - reservedBytes) {
         throw new Error("Insufficient local storage quota.");
       }
 
@@ -131,7 +134,7 @@ export function createStorageQuotaManager({ database, quotaBytes = 512 * 1024 * 
       const reservedBytes = Number(reserved?.bytes ?? 0);
       if (!Number.isSafeInteger(usedBytes) || usedBytes < 0 ||
           !Number.isSafeInteger(reservedBytes) || reservedBytes < 0 ||
-          usedBytes + reservedBytes > quotaBytes) {
+          usedBytes > quotaBytes || reservedBytes > quotaBytes - usedBytes) {
         throw new Error("Stored quota accounting is invalid or exceeds configured capacity.");
       }
       return Object.freeze({
