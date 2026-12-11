@@ -1,0 +1,71 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { initializeLocalResourceStorage } from "../src/storage/initialize-local-resource-storage.mjs";
+
+function databaseHarness({ version = 0, failMigration = false } = {}) {
+  const calls = [];
+  const transaction = {
+    async getFirstAsync(sql) {
+      calls.push(["transaction.getFirst", sql]);
+      return { user_version: version };
+    },
+    async execAsync(sql) {
+      calls.push(["transaction.exec", sql]);
+      if (failMigration) throw new Error("migration failed");
+    }
+  };
+  const database = {
+    async execAsync(sql) { calls.push(["database.exec", sql]); },
+    async withExclusiveTransactionAsync(task) {
+      calls.push(["transaction.begin"]);
+      await task(transaction);
+      calls.push(["transaction.commit"]);
+    },
+    async runAsync(sql, ...params) {
+      calls.push(["database.run", sql, params]);
+      return { changes: 1 };
+    },
+    async getFirstAsync(sql, ...params) {
+      calls.push(["database.getFirst", sql, params]);
+      return null;
+    },
+    async getAllAsync(sql, ...params) {
+      calls.push(["database.getAll", sql, params]);
+      return [];
+    }
+  };
+  return { database, calls };
+}
+
+test("migrates SQLite before constructing repository and replaying recovery", async () => {
+  const h = databaseHarness();
+  const result = await initializeLocalResourceStorage({
+    database: h.database,
+    storageClient: { async promoteTempFile() { throw new Error("no rows expected"); } }
+  });
+  assert.equal(result.ready, true);
+  assert.equal(result.recoveryResult.checked, 0);
+  assert.equal(typeof result.repository.createOperation, "function");
+  const migrationIndex = h.calls.findIndex(call => call[0] === "transaction.exec" && call[1].includes("CREATE TABLE"));
+  const recoveryIndex = h.calls.findIndex(call => call[0] === "database.getAll");
+  assert.ok(migrationIndex >= 0);
+  assert.ok(recoveryIndex > migrationIndex);
+});
+
+test("does not start recovery when schema migration fails", async () => {
+  const h = databaseHarness({ failMigration: true });
+  await assert.rejects(initializeLocalResourceStorage({
+    database: h.database,
+    storageClient: { async promoteTempFile() {} }
+  }), /migration failed/);
+  assert.equal(h.calls.some(call => call[0] === "database.getAll"), false);
+});
+
+test("requires a native storage client before touching the database", async () => {
+  const h = databaseHarness();
+  await assert.rejects(initializeLocalResourceStorage({
+    database: h.database,
+    storageClient: {}
+  }), /native resource storage client is required/);
+  assert.equal(h.calls.length, 0);
+});
