@@ -114,7 +114,6 @@ class SecureResourceStorageTest {
     assertTrue(File(staging, "resource-abc123.part").exists())
     assertFalse(File(resources, "local-abcdefghijklmnop.png").exists())
   }
-}
 
   @Test
   fun retriesPromotionIdempotentlyAfterRenameBeforeDatabaseCompletion() {
