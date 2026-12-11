@@ -94,8 +94,8 @@ test("availability transition is transactional and updates both resource and ope
   const result = await h.repository.markAvailable({ operationId, localResourceId });
   assert.equal(result.state, "AVAILABLE");
   assert.equal(h.calls[1].scope, "transaction");
-  assert.match(h.calls[2].sql, /UPDATE resources SET state = 'AVAILABLE'/);
-  assert.match(h.calls[3].sql, /UPDATE download_operations SET state = 'COMPLETED'/);
+  assert.match(h.calls[1].sql, /UPDATE resources SET state = 'AVAILABLE'/);
+  assert.match(h.calls[2].sql, /UPDATE download_operations SET state = 'COMPLETED'/);
   assert.equal(h.calls.at(-1).scope, "commit");
 });
 
