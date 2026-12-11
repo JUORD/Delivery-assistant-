@@ -141,6 +141,66 @@ internal class SecureResourceStorage(
   }
 
 
+
+  fun verifyCommittedResource(
+    localResourceId: String,
+    extension: String,
+    declaredMimeType: String,
+    expectedByteCount: Long,
+    expectedSha256: String
+  ): Map<String, Any> {
+    require(RESOURCE_ID.matches(localResourceId)) { "Local resource ID is invalid." }
+    val normalizedExtension = extension.trim().lowercase(Locale.ROOT).removePrefix(".")
+    require(normalizedExtension in EXTENSIONS) { "Resource extension is not supported." }
+    require(expectedByteCount in 1..MAX_DOWNLOAD_BYTES) { "Expected resource size is invalid." }
+    require(SHA256.matches(expectedSha256)) { "Expected SHA-256 digest is invalid." }
+    require(declaredMimeType.isNotBlank() && declaredMimeType.length <= 128) {
+      "Declared media type is invalid."
+    }
+
+    val resourceRoot = resourceDirectory.canonicalFile
+    if (!resourceRoot.exists() || !resourceRoot.isDirectory) {
+      return mapOf("state" to "MISSING", "localResourceId" to localResourceId)
+    }
+    val fileName = "$localResourceId.$normalizedExtension"
+    val file = File(resourceRoot, fileName)
+    val canonicalFile = file.canonicalFile
+    if (canonicalFile.parentFile != resourceRoot || canonicalFile.name != fileName) {
+      return mapOf("state" to "QUARANTINED", "localResourceId" to localResourceId)
+    }
+    if (!canonicalFile.exists()) {
+      return mapOf("state" to "MISSING", "localResourceId" to localResourceId)
+    }
+    if (!canonicalFile.isFile || canonicalFile.length() != expectedByteCount ||
+      canonicalFile.length() > MAX_DOWNLOAD_BYTES) {
+      return mapOf("state" to "QUARANTINED", "localResourceId" to localResourceId)
+    }
+
+    val validated = try {
+      DownloadFileValidator.validate(canonicalFile, normalizedExtension, declaredMimeType)
+    } catch (_: Exception) {
+      return mapOf("state" to "QUARANTINED", "localResourceId" to localResourceId)
+    }
+    val actualSha256 = try {
+      sha256(canonicalFile)
+    } catch (_: Exception) {
+      return mapOf("state" to "QUARANTINED", "localResourceId" to localResourceId)
+    }
+    if (actualSha256 != expectedSha256) {
+      return mapOf("state" to "QUARANTINED", "localResourceId" to localResourceId)
+    }
+
+    return mapOf(
+      "state" to "AVAILABLE",
+      "localResourceId" to localResourceId,
+      "relativePath" to "resources/$fileName",
+      "byteCount" to expectedByteCount,
+      "sha256" to actualSha256,
+      "validatedExtension" to validated.extension,
+      "contentType" to validated.mimeType
+    )
+  }
+
   private fun promotionResult(
     localResourceId: String,
     fileName: String,
