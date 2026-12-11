@@ -5,6 +5,7 @@ import {
   FlatList,
   Pressable,
   StatusBar,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -472,7 +473,7 @@ export default function App() {
   return (
     <View style={styles.screen}>
       <StatusBar barStyle="light-content" />
-      <View style={styles.panel}>
+      <ScrollView style={styles.panel} contentContainerStyle={styles.panelContent} keyboardShouldPersistTaps="handled">
         <Text style={styles.eyebrow}>DELIVERY ASSISTANT</Text>
         <Text style={styles.title}>AI Resource Bridge</Text>
         <Text style={styles.status}>{storageStatus}</Text>
@@ -624,6 +625,7 @@ export default function App() {
             style={styles.list}
             contentContainerStyle={styles.listContent}
             initialNumToRender={8}
+            scrollEnabled={false}
           />
         )}
         <Text style={styles.description}>
@@ -634,14 +636,15 @@ export default function App() {
           <View style={styles.dot} />
           <Text style={styles.indicatorText}>Private storage · Recovery · Verified deletion</Text>
         </View>
-      </View>
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, justifyContent: "center", padding: 20, backgroundColor: "#10151d" },
-  panel: { maxHeight: "94%", padding: 22, borderRadius: 20, backgroundColor: "#1a2431", borderWidth: 1, borderColor: "#2b3a4c" },
+  panel: { maxHeight: "94%", borderRadius: 20, backgroundColor: "#1a2431", borderWidth: 1, borderColor: "#2b3a4c" },
+  panelContent: { padding: 22, paddingBottom: 30 },
   eyebrow: { color: "#8da8c5", fontSize: 11, fontWeight: "700", letterSpacing: 2 },
   title: { color: "#f3f6fa", fontSize: 27, fontWeight: "700", marginTop: 12 },
   status: { color: "#b9d5c5", fontSize: 16, fontWeight: "600", marginTop: 18, textAlign: "right" },
