@@ -124,37 +124,46 @@ export function createLocalResourceAccessService({
         return Object.freeze({ handleId, offset, byteCount: 0, dataBase64: "", eof: true });
       }
 
-      const limit = Math.min(requestedBytes, entry.byteSize - offset);
-      const result = await storageClient.readResourceChunk({
-        accessToken: entry.accessToken,
-        offset,
-        maxBytes: limit
-      });
-      if (!result || result.offset !== offset ||
-          !Number.isSafeInteger(result.byteCount) || result.byteCount < 1 ||
-          result.byteCount > limit ||
-          typeof result.dataBase64 !== "string" ||
-          !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(result.dataBase64) ||
-          result.eof !== (offset + result.byteCount === entry.byteSize)) {
-        await revokeEntry(handleId, entry);
-        throw new Error("Native resource chunk failed validation.");
+      if (entry.reading) throw new Error("A resource chunk read is already in progress.");
+      entry.reading = true;
+      try {
+        const limit = Math.min(requestedBytes, entry.byteSize - offset);
+        const result = await storageClient.readResourceChunk({
+          accessToken: entry.accessToken,
+          offset,
+          maxBytes: limit
+        });
+        if (handles.get(handleId) !== entry) {
+          throw new Error("Resource handle was revoked during the read.");
+        }
+        if (!result || result.offset !== offset ||
+            !Number.isSafeInteger(result.byteCount) || result.byteCount < 1 ||
+            result.byteCount > limit ||
+            typeof result.dataBase64 !== "string" ||
+            !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(result.dataBase64) ||
+            result.eof !== (offset + result.byteCount === entry.byteSize)) {
+          await revokeEntry(handleId, entry);
+          throw new Error("Native resource chunk failed validation.");
+        }
+        const decodedLength = Math.floor(result.dataBase64.length * 3 / 4) -
+          (result.dataBase64.endsWith("==") ? 2 : result.dataBase64.endsWith("=") ? 1 : 0);
+        if (decodedLength !== result.byteCount) {
+          await revokeEntry(handleId, entry);
+          throw new Error("Native resource chunk length does not match its metadata.");
+        }
+        entry.nextOffset += result.byteCount;
+        const response = Object.freeze({
+          handleId,
+          offset,
+          byteCount: result.byteCount,
+          dataBase64: result.dataBase64,
+          eof: result.eof
+        });
+        if (result.eof) await revokeEntry(handleId, entry);
+        return response;
+      } finally {
+        entry.reading = false;
       }
-      const decodedLength = Math.floor(result.dataBase64.length * 3 / 4) -
-        (result.dataBase64.endsWith("==") ? 2 : result.dataBase64.endsWith("=") ? 1 : 0);
-      if (decodedLength !== result.byteCount) {
-        await revokeEntry(handleId, entry);
-        throw new Error("Native resource chunk length does not match its metadata.");
-      }
-      entry.nextOffset += result.byteCount;
-      const response = Object.freeze({
-        handleId,
-        offset,
-        byteCount: result.byteCount,
-        dataBase64: result.dataBase64,
-        eof: result.eof
-      });
-      if (result.eof) await revokeEntry(handleId, entry);
-      return response;
     },
 
     async revokeHandle(handleId) {
