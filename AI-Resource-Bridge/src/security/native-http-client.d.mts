@@ -3,8 +3,8 @@ import type { NativeSingleHopClient, NativeSingleHopRequest } from "./secure-htt
 export interface ExpoSecureHttpModule {
   resolveHost(hostname: string): Promise<readonly string[]>;
   storeAiProviderCredential(request: { readonly providerId: string; readonly apiKey: string }): Promise<{ readonly stored: boolean }>;
-  hasAiProviderCredential(providerId: string): { readonly configured: boolean };
-  deleteAiProviderCredential(providerId: string): { readonly deleted: boolean };
+  hasAiProviderCredential(providerId: string): { readonly configured: boolean } | Promise<{ readonly configured: boolean }>;
+  deleteAiProviderCredential(providerId: string): { readonly deleted: boolean } | Promise<{ readonly deleted: boolean }>;
   executeOnce(request: NativeSingleHopRequest): Promise<{
     readonly status: number;
     readonly headers: Readonly<Record<string, string>>;
