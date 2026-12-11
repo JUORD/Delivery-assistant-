@@ -43,6 +43,11 @@ internal class LocalResourceAccessGrantRegistry(
     requestedTtlMs: Long
   ): Map<String, Any> = synchronized(lock) {
     require(requestedTtlMs in MIN_TTL_MS..MAX_TTL_MS) { "Requested access lifetime is invalid." }
+    val current = now()
+    require(current >= 0 && current <= Long.MAX_VALUE - requestedTtlMs) {
+      "Current time is invalid."
+    }
+    grants.entries.removeAll { it.value.expiresAt <= current }
     require(grants.size < MAX_ACTIVE_GRANTS) { "Too many active resource access grants." }
     val verified = SecureResourceStorage(
       File(resourceDirectory, ".staging-unused"),
@@ -64,10 +69,6 @@ internal class LocalResourceAccessGrantRegistry(
       throw IOException("Local resource identity changed during grant creation.")
     }
 
-    val current = now()
-    require(current >= 0 && current <= Long.MAX_VALUE - requestedTtlMs) {
-      "Current time is invalid."
-    }
     val token = tokenFactory()
     require(TOKEN.matches(token) && !grants.containsKey(token)) {
       "Could not create a unique resource access token."
