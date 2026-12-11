@@ -22,7 +22,8 @@ function setup(options = {}) {
 
 test("requires an injected secure token factory and validates configuration", () => {
   assert.throws(() => createDownloadApprovalGate(), /token factory/);
-  assert.throws(() => createDownloadApprovalGate({ tokenFactory: () => "short" }), /token factory/);
+  const malformedFactory = createDownloadApprovalGate({ tokenFactory: () => "short" });
+  assert.throws(() => malformedFactory.issue(binding), /generation failed/);
   assert.throws(() => createDownloadApprovalGate({ tokenFactory: () => "x".repeat(32), ttlMs: 999 }), /lifetime/);
 });
 
