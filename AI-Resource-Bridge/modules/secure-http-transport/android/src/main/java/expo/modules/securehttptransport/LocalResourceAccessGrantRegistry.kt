@@ -1,11 +1,11 @@
 package expo.modules.securehttptransport
 
 import android.util.Base64
+import android.system.Os
+import android.system.OsConstants
 import java.io.File
 import java.io.RandomAccessFile
 import java.io.IOException
-import java.nio.file.LinkOption
-import java.nio.file.attribute.BasicFileAttributes
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 
@@ -27,7 +27,8 @@ internal class LocalResourceAccessGrantRegistry(
     val sha256: String,
     val expiresAt: Long,
     val file: File,
-    val fileKey: Any?,
+    val device: Long,
+    val inode: Long,
     val lastModified: Long,
     var nextOffset: Long = 0
   )
@@ -59,14 +60,8 @@ internal class LocalResourceAccessGrantRegistry(
     val root = resourceDirectory.canonicalFile
     val file = File(root, fileName)
     val canonical = file.canonicalFile
-    if (canonical.parentFile != root || canonical.name != fileName ||
-      !canonical.isFile || Files.isSymbolicLink(canonical.toPath())) {
-      throw IOException("Local resource path is not a managed regular file.")
-    }
-    val attributes = Files.readAttributes(
-      canonical.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS
-    )
-    if (!attributes.isRegularFile || attributes.size() != expectedByteCount) {
+    val stat = statRegularFile(canonical, root)
+    if (stat.st_size != expectedByteCount) {
       throw IOException("Local resource identity changed during grant creation.")
     }
 
@@ -81,7 +76,7 @@ internal class LocalResourceAccessGrantRegistry(
     val expiry = current + requestedTtlMs
     grants[token] = Grant(
       localResourceId, normalizedExtension, contentType, expectedByteCount,
-      expectedSha256, expiry, canonical, attributes.fileKey(), attributes.lastModifiedTime().toMillis()
+      expectedSha256, expiry, canonical, stat.st_dev, stat.st_ino, stat.st_mtime
     )
     mapOf("accessToken" to token, "expiresAt" to expiry)
   }
@@ -106,20 +101,14 @@ internal class LocalResourceAccessGrantRegistry(
       )
     }
 
-    val attributes = try {
-      Files.readAttributes(
-        grant.file.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS
-      )
+    val stat = try {
+      statRegularFile(grant.file, resourceDirectory.canonicalFile)
     } catch (_: Exception) {
       grants.remove(token)
       throw IOException("Granted resource is no longer available.")
     }
-    val canonical = grant.file.canonicalFile
-    if (canonical != grant.file || canonical.parentFile != resourceDirectory.canonicalFile ||
-      !attributes.isRegularFile || Files.isSymbolicLink(grant.file.toPath()) ||
-      attributes.size() != grant.byteCount ||
-      attributes.lastModifiedTime().toMillis() != grant.lastModified ||
-      (grant.fileKey != null && attributes.fileKey() != grant.fileKey)) {
+    if (stat.st_size != grant.byteCount || stat.st_mtime != grant.lastModified ||
+      stat.st_dev != grant.device || stat.st_ino != grant.inode) {
       grants.remove(token)
       throw IOException("Granted resource identity changed.")
     }
@@ -137,16 +126,13 @@ internal class LocalResourceAccessGrantRegistry(
     }
     // Recheck identity after I/O to fail closed if the private file was replaced.
     val after = try {
-      Files.readAttributes(
-        grant.file.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS
-      )
+      statRegularFile(grant.file, resourceDirectory.canonicalFile)
     } catch (_: Exception) {
       grants.remove(token)
       throw IOException("Granted resource changed during read.")
     }
-    if (!after.isRegularFile || after.size() != grant.byteCount ||
-      after.lastModifiedTime().toMillis() != grant.lastModified ||
-      (grant.fileKey != null && after.fileKey() != grant.fileKey)) {
+    if (after.st_size != grant.byteCount || after.st_mtime != grant.lastModified ||
+      after.st_dev != grant.device || after.st_ino != grant.inode) {
       grants.remove(token)
       throw IOException("Granted resource changed during read.")
     }
@@ -174,6 +160,24 @@ internal class LocalResourceAccessGrantRegistry(
   }
 
   internal fun activeGrantCount(): Int = synchronized(lock) { grants.size }
+
+  private fun statRegularFile(file: File, trustedRoot: File) = try {
+    val canonical = file.canonicalFile
+    if (canonical.parentFile != trustedRoot || canonical.name != file.name) {
+      throw IOException("Resource path is outside managed storage.")
+    }
+    val linkStat = Os.lstat(file.absolutePath)
+    if ((linkStat.st_mode and OsConstants.S_IFMT) == OsConstants.S_IFLNK) {
+      throw IOException("Symbolic links are not valid resource files.")
+    }
+    val stat = Os.stat(file.absolutePath)
+    if ((stat.st_mode and OsConstants.S_IFMT) != OsConstants.S_IFREG) {
+      throw IOException("Resource is not a regular file.")
+    }
+    stat
+  } catch (error: Exception) {
+    throw IOException("Resource file identity could not be verified.", error)
+  }
 
   private companion object {
     const val MIN_TTL_MS = 5_000L
