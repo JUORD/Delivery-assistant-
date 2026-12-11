@@ -82,7 +82,7 @@ test("rejects malformed native chunk metadata and revokes the grant", async () =
     } }
   });
   await service.createHandle(resource.localResourceId);
-  await assert.rejects(service.readChunk("handle-abcdefghijklmnop", 0, 6), /failed validation/);
+  await assert.rejects(service.readChunk("handle-abcdefghijklmnop", 0, 6), /does not match its metadata/);
   assert.equal(calls.filter(call => call[0] === "revoke").length, 1);
 });
 
