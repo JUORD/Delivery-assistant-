@@ -32,7 +32,7 @@ function assertIdentifier(value, pattern, label) {
  * only from the explicit user confirmation callback.
  */
 export function createLocalResourceDownloadService({
-  repository, executor, storageClient, cleanupTempFile, idFactory
+  repository, executor, storageClient, cleanupTempFile, idFactory, quotaManager
 } = {}) {
   if (!repository || typeof repository.createOperation !== "function" ||
       typeof repository.transitionOperation !== "function" ||
@@ -45,6 +45,10 @@ export function createLocalResourceDownloadService({
   }
   if (!storageClient || typeof storageClient.promoteTempFile !== "function") {
     throw new TypeError("A native resource storage client is required.");
+  }
+  if (!quotaManager || typeof quotaManager.reserve !== "function" ||
+      typeof quotaManager.commit !== "function" || typeof quotaManager.release !== "function") {
+    throw new TypeError("A storage quota manager is required.");
   }
   if (typeof cleanupTempFile !== "function") {
     throw new TypeError("A temporary-file cleanup function is required.");
@@ -64,7 +68,10 @@ export function createLocalResourceDownloadService({
 
       let state = "AWAITING_APPROVAL";
       let temporary = null;
+      let reservationCreated = false;
       try {
+        await quotaManager.reserve({ operationId, bytes: binding.maxBytes });
+        reservationCreated = true;
         temporary = await executor.approveAndDownload(binding, {
           onApprovalConsumed: async timestamp => {
             await repository.transitionOperation({
@@ -130,6 +137,16 @@ export function createLocalResourceDownloadService({
         }
 
         await repository.markAvailable({ operationId, localResourceId });
+        state = "AVAILABLE";
+        let quotaReconciliationPending = false;
+        try {
+          // The resource is already durably AVAILABLE. If this ledger update
+          // fails, retain the reservation and let startup reconciliation
+          // repair it; releasing here could undercount committed disk usage.
+          await quotaManager.commit({ operationId, actualBytes: temporary.byteCount });
+        } catch {
+          quotaReconciliationPending = true;
+        }
         return Object.freeze({
           operationId,
           localResourceId,
@@ -138,12 +155,16 @@ export function createLocalResourceDownloadService({
           extension: binding.expectedExtension,
           byteSize: temporary.byteCount,
           sha256: temporary.sha256,
-          relativePath
+          relativePath,
+          quotaReconciliationPending
         });
       } catch (error) {
         // COMMITTING is deliberately retained for startup recovery: the file
         // may already have been atomically renamed before SQLite was updated.
-        if (state !== "COMMITTING") {
+        if (state !== "COMMITTING" && state !== "AVAILABLE") {
+          if (reservationCreated) {
+            try { await quotaManager.release({ operationId }); } catch { /* startup reconciliation can release terminal operations */ }
+          }
           try {
             await repository.transitionOperation({
               operationId, from: state, to: "FAILED", errorCode: "DOWNLOAD_PIPELINE_FAILED"
