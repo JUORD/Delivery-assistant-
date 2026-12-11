@@ -16,9 +16,8 @@ class SecureHttpTransportModule : Module() {
   private fun permanentResourceDirectory(): File {
     val filesDirectory = appContext.reactContext?.filesDir
       ?: throw IllegalStateException("Android private file storage is unavailable.")
-    return File(filesDirectory, "delivery-assistant/resources")
+    return ManagedResourceDirectory.resolve(filesDirectory)
   }
-
   override fun definition() = ModuleDefinition {
     Name("SecureHttpTransport")
 
