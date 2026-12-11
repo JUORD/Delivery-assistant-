@@ -6,6 +6,17 @@ import java.io.File
 
 class SecureHttpTransportModule : Module() {
   private val transport = SecureHttpTransport()
+  private val accessGrants by lazy { LocalResourceAccessGrantRegistry(permanentResourceDirectory()) }
+
+  private fun exactLong(value: Any?, label: String): Long {
+    val number = (value as? Number)?.toDouble()
+      ?: throw IllegalArgumentException("$label is required.")
+    require(number.isFinite() && number % 1.0 == 0.0 &&
+      number >= 0.0 && number <= Long.MAX_VALUE.toDouble()) {
+      "$label is invalid."
+    }
+    return number.toLong()
+  }
 
   private fun tempDownloadDirectory(): File {
     val cacheDirectory = appContext.reactContext?.cacheDir
@@ -92,6 +103,41 @@ class SecureHttpTransportModule : Module() {
       ).deleteCommittedResource(
         localResourceId, extension, contentType, byteCountValue.toLong(), expectedSha256
       )
+    }
+
+    AsyncFunction("createResourceAccessGrant") { request: Map<String, Any?> ->
+      val localResourceId = request["localResourceId"] as? String
+        ?: throw IllegalArgumentException("Local resource ID is required.")
+      val extension = request["extension"] as? String
+        ?: throw IllegalArgumentException("Resource extension is required.")
+      val contentType = request["contentType"] as? String
+        ?: throw IllegalArgumentException("Resource content type is required.")
+      val expectedSha256 = request["expectedSha256"] as? String
+        ?: throw IllegalArgumentException("Expected SHA-256 digest is required.")
+      val byteCount = exactLong(request["expectedByteCount"], "Expected byte count")
+      val ttl = exactLong(request["requestedTtlMs"], "Requested access lifetime")
+      accessGrants.create(
+        localResourceId, extension, contentType, byteCount, expectedSha256, ttl
+      )
+    }
+
+    AsyncFunction("readResourceChunk") { request: Map<String, Any?> ->
+      val accessToken = request["accessToken"] as? String
+        ?: throw IllegalArgumentException("Resource access token is required.")
+      val offset = exactLong(request["offset"], "Resource read offset")
+      val maxBytes = exactLong(request["maxBytes"], "Maximum chunk size")
+      require(maxBytes <= Int.MAX_VALUE) { "Maximum chunk size is invalid." }
+      accessGrants.read(accessToken, offset, maxBytes.toInt())
+    }
+
+    Function("revokeResourceAccessGrant") { request: Map<String, Any?> ->
+      val accessToken = request["accessToken"] as? String
+        ?: throw IllegalArgumentException("Resource access token is required.")
+      mapOf("revoked" to accessGrants.revoke(accessToken))
+    }
+
+    Function("revokeAllResourceAccessGrants") {
+      mapOf("revokedCount" to accessGrants.revokeAll())
     }
 
     AsyncFunction("verifyCommittedResource") { request: Map<String, Any?> ->
