@@ -170,6 +170,9 @@ class SecureHttpTransportIntegrationTest {
       credentialReader = { alias ->
         if (alias == "openai") "sk-test-credential-value"
         else throw IllegalArgumentException("Unknown credential alias.")
+      },
+      providerHostValidator = { alias, hostname ->
+        alias == "openai" && hostname.equals(HOST, ignoreCase = true)
       }
     )
 
