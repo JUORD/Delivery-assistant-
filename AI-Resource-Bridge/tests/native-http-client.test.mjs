@@ -418,7 +418,7 @@ test("rejects malformed native grant and chunk responses", async () => {
     expectedByteCount: 3,
     expectedSha256: "a".repeat(64),
     requestedTtlMs: 60_000
-  }), /response is invalid/);
+  }), /byte count is invalid/);
   // Valid grant response is substituted after the malformed grant assertion.
   const native = {
     async promoteTempFile() {},
