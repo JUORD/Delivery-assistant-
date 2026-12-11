@@ -22,8 +22,9 @@ function databaseHarness({ version = 0, failMigration = false } = {}) {
     async execAsync(sql) { calls.push(["database.exec", sql]); },
     async withExclusiveTransactionAsync(task) {
       calls.push(["transaction.begin"]);
-      await task(transaction);
+      const result = await task(transaction);
       calls.push(["transaction.commit"]);
+      return result;
     },
     async runAsync(sql, ...params) {
       calls.push(["database.run", sql, params]);
