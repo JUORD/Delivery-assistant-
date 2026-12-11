@@ -129,6 +129,67 @@ class SecureDownloadFileWriterTest {
     }
   }
 
+  @Test
+  fun listsOnlyDirectStagingEntriesWithoutExposingPaths() {
+    val root = Files.createTempDirectory("secure-download-list").toFile()
+    val writer = SecureDownloadFileWriter(root)
+    try {
+      val regular = File(root, "resource-abc123.part")
+      regular.writeText("stale")
+      val directory = File(root, "resource-folder.part")
+      assertTrue(directory.mkdir())
+      File(root, "unrelated.txt").writeText("ignore")
+
+      val entries = writer.listStagingFiles()
+      assertEquals(2, entries.size)
+      val fileEntry = entries.first { it["token"] == regular.name }
+      val directoryEntry = entries.first { it["token"] == directory.name }
+      assertEquals("staging-file", fileEntry["kind"])
+      assertEquals(true, fileEntry["isRegularFile"])
+      assertEquals(false, directoryEntry["isRegularFile"])
+      assertTrue(fileEntry["modifiedAt"] is Long)
+      assertFalse(fileEntry.containsKey("path"))
+      assertFalse(fileEntry.containsKey("absolutePath"))
+    } finally {
+      root.deleteRecursively()
+    }
+  }
+
+  @Test
+  fun excludesSymlinkedStagingEntriesAndRefusesToDeleteThem() {
+    val root = Files.createTempDirectory("secure-download-symlink").toFile()
+    val outside = Files.createTempDirectory("secure-download-outside").toFile()
+    val writer = SecureDownloadFileWriter(root)
+    try {
+      val target = File(outside, "target.part")
+      target.writeText("must survive")
+      val link = File(root, "resource-link123.part")
+      Files.createSymbolicLink(link.toPath(), target.toPath())
+
+      assertTrue(writer.listStagingFiles().none { it["token"] == link.name })
+      assertFalse(writer.deleteTempFile(link.name))
+      assertTrue(target.exists())
+      assertEquals("must survive", target.readText())
+    } finally {
+      root.deleteRecursively()
+      outside.deleteRecursively()
+    }
+  }
+
+  @Test
+  fun doesNotDeleteDirectoriesThroughTempFileDeletionApi() {
+    val root = Files.createTempDirectory("secure-download-directory").toFile()
+    val writer = SecureDownloadFileWriter(root)
+    try {
+      val directory = File(root, "resource-folder.part")
+      assertTrue(directory.mkdir())
+      assertFalse(writer.deleteTempFile(directory.name))
+      assertTrue(directory.isDirectory)
+    } finally {
+      root.deleteRecursively()
+    }
+  }
+
   private fun validGlb(): ByteArray = byteArrayOf(
     0x67, 0x6c, 0x54, 0x46,
     0x02, 0x00, 0x00, 0x00,
