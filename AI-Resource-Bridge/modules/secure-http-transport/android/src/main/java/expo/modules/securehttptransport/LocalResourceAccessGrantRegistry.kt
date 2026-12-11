@@ -43,6 +43,7 @@ internal class LocalResourceAccessGrantRegistry(
     requestedTtlMs: Long
   ): Map<String, Any> = synchronized(lock) {
     require(requestedTtlMs in MIN_TTL_MS..MAX_TTL_MS) { "Requested access lifetime is invalid." }
+    require(grants.size < MAX_ACTIVE_GRANTS) { "Too many active resource access grants." }
     val verified = SecureResourceStorage(
       File(resourceDirectory, ".staging-unused"),
       resourceDirectory
@@ -161,6 +162,10 @@ internal class LocalResourceAccessGrantRegistry(
       grants.remove(token)
       throw IOException("Granted resource changed during read.")
     }
+    if (now() < 0 || now() >= grant.expiresAt) {
+      grants.remove(token)
+      throw IOException("Resource access grant expired during read.")
+    }
 
     grant.nextOffset += count
     val eof = grant.nextOffset == grant.byteCount
@@ -208,6 +213,7 @@ internal class LocalResourceAccessGrantRegistry(
     const val MIN_TTL_MS = 5_000L
     const val MAX_TTL_MS = 5 * 60 * 1000L
     const val MAX_CHUNK_BYTES = 64 * 1024
+    const val MAX_ACTIVE_GRANTS = 128
     val TOKEN = Regex("^[A-Za-z0-9_-]{43}$")
     val random = SecureRandom()
 
