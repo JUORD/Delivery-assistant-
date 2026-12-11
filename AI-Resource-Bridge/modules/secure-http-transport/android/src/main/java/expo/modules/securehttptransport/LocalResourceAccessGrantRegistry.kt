@@ -4,7 +4,6 @@ import android.util.Base64
 import android.system.Os
 import android.system.OsConstants
 import java.io.File
-import java.io.RandomAccessFile
 import java.io.IOException
 import java.security.SecureRandom
 
@@ -114,16 +113,43 @@ internal class LocalResourceAccessGrantRegistry(
 
     val count = minOf(maxBytes.toLong(), grant.byteCount - offset).toInt()
     val bytes = ByteArray(count)
-    try {
-      RandomAccessFile(grant.file, "r").use { input ->
-        input.seek(offset)
-        input.readFully(bytes)
-      }
+    val descriptor = try {
+      Os.open(grant.file.absolutePath, OsConstants.O_RDONLY or OsConstants.O_NOFOLLOW, 0)
     } catch (_: Exception) {
       grants.remove(token)
-      throw IOException("Could not read the verified resource chunk.")
+      throw IOException("Could not safely open the verified resource.")
     }
-    // Recheck identity after I/O to fail closed if the private file was replaced.
+    try {
+      val opened = Os.fstat(descriptor)
+      if ((opened.st_mode and OsConstants.S_IFMT) != OsConstants.S_IFREG ||
+        opened.st_size != grant.byteCount || opened.st_dev != grant.device ||
+        opened.st_ino != grant.inode || opened.st_mtime != grant.lastModified) {
+        grants.remove(token)
+        throw IOException("Opened resource identity does not match its grant.")
+      }
+      var copied = 0
+      while (copied < count) {
+        val read = Os.pread(descriptor, bytes, copied, count - copied, offset + copied)
+        if (read <= 0) {
+          grants.remove(token)
+          throw IOException("Verified resource ended before the requested chunk was read.")
+        }
+        copied += read
+      }
+      val afterRead = Os.fstat(descriptor)
+      if (afterRead.st_size != grant.byteCount || afterRead.st_dev != grant.device ||
+        afterRead.st_ino != grant.inode || afterRead.st_mtime != grant.lastModified) {
+        grants.remove(token)
+        throw IOException("Opened resource changed during read.")
+      }
+    } catch (error: Exception) {
+      grants.remove(token)
+      if (error is IOException) throw error
+      throw IOException("Could not read the verified resource chunk.", error)
+    } finally {
+      Os.close(descriptor)
+    }
+    // Recheck the managed path too: a replaced path cannot redirect later reads.
     val after = try {
       statRegularFile(grant.file, resourceDirectory.canonicalFile)
     } catch (_: Exception) {
