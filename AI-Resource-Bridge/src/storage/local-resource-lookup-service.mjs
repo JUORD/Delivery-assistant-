@@ -30,7 +30,7 @@ export function createLocalResourceLookupService({ repository, storageClient } =
 
       const expectedPath = `resources/${localResourceId}.${row.extension}`;
       const metadataValid = row.local_resource_id === localResourceId &&
-        Object.hasOwn(EXTENSION_MIME, row.extension) &&
+        Object.prototype.hasOwnProperty.call(EXTENSION_MIME, row.extension) &&
         row.media_type === EXTENSION_MIME[row.extension] &&
         Number.isSafeInteger(row.byte_size) && row.byte_size > 0 && row.byte_size <= MAX_BYTES &&
         typeof row.sha256 === "string" && /^[a-f0-9]{64}$/.test(row.sha256) &&
