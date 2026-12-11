@@ -177,14 +177,14 @@ export default function App() {
         ...current,
         [candidate.id]: `اجتاز الفحص: ${result.summary.contentType} · ${formatBytes(result.summary.byteSize)} · ${result.binding.expectedExtension.toUpperCase()}`
       }));
-    } catch {
+    } catch (error) {
       inspectedCandidateCache.current.delete(candidate.id);
       setInspectionBindings(current => {
         const next = { ...current };
         delete next[candidate.id];
         return next;
       });
-      setInspectionResults(current => ({ ...current, [candidate.id]: "فشل الفحص؛ لم يُسمح بالتنزيل." }));
+      setInspectionResults(current => ({ ...current, [candidate.id]: `فشل الفحص: ${error instanceof Error ? error.message.slice(0, 180) : "تعذر التحقق من المورد"}. لم يُسمح بالتنزيل.` }));
     } finally {
       setInspectingId(null);
     }
