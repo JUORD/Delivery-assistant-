@@ -5,6 +5,6 @@ export interface ProviderCredentialClient {
 }
 export function createProviderCredentialClient(nativeModule: {
   storeAiProviderCredential(request: { providerId: string; apiKey: string }): Promise<{ stored: boolean }>;
-  hasAiProviderCredential(providerId: string): Promise<{ configured: boolean }>;
-  deleteAiProviderCredential(providerId: string): Promise<{ deleted: boolean }>;
+  hasAiProviderCredential(providerId: string): { configured: boolean } | Promise<{ configured: boolean }>;
+  deleteAiProviderCredential(providerId: string): { deleted: boolean } | Promise<{ deleted: boolean }>;
 }): ProviderCredentialClient;
