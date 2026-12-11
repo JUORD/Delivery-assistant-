@@ -142,6 +142,58 @@ internal class SecureResourceStorage(
 
 
 
+
+  /**
+   * Deletes only the exact committed resource whose metadata still matches
+   * SQLite. Missing files are idempotent success; mismatches are never deleted.
+   */
+  fun deleteCommittedResource(
+    localResourceId: String,
+    extension: String,
+    declaredMimeType: String,
+    expectedByteCount: Long,
+    expectedSha256: String
+  ): Map<String, Any> {
+    require(RESOURCE_ID.matches(localResourceId)) { "Resource ID is invalid." }
+    val normalizedExtension = extension.trim().lowercase(Locale.ROOT).removePrefix(".")
+    require(normalizedExtension in EXTENSIONS) { "Resource extension is not supported." }
+    require(expectedByteCount in 1..MAX_DOWNLOAD_BYTES) { "Expected resource size is invalid." }
+    require(SHA256.matches(expectedSha256)) { "Expected SHA-256 digest is invalid." }
+    require(declaredMimeType.isNotBlank() && declaredMimeType.length <= 128) {
+      "Declared media type is invalid."
+    }
+
+    if (!resourceDirectory.exists()) {
+      return mapOf("state" to "DELETED", "localResourceId" to localResourceId)
+    }
+    val root = resourceDirectory.canonicalFile
+    if (!root.isDirectory) throw IOException("Permanent resource location is invalid.")
+    val fileName = "$localResourceId.$normalizedExtension"
+    val file = File(root, fileName)
+    val canonical = file.canonicalFile
+    if (canonical.parentFile != root || canonical.name != fileName) {
+      return mapOf("state" to "IDENTITY_MISMATCH", "localResourceId" to localResourceId)
+    }
+    if (!canonical.exists()) {
+      return mapOf("state" to "DELETED", "localResourceId" to localResourceId)
+    }
+    if (!canonical.isFile || canonical.length() != expectedByteCount ||
+      canonical.length() > MAX_DOWNLOAD_BYTES) {
+      return mapOf("state" to "IDENTITY_MISMATCH", "localResourceId" to localResourceId)
+    }
+    val validated = try {
+      DownloadFileValidator.validate(canonical, normalizedExtension, declaredMimeType)
+    } catch (_: Exception) {
+      return mapOf("state" to "IDENTITY_MISMATCH", "localResourceId" to localResourceId)
+    }
+    if (validated.extension != normalizedExtension || sha256(canonical) != expectedSha256) {
+      return mapOf("state" to "IDENTITY_MISMATCH", "localResourceId" to localResourceId)
+    }
+    if (!canonical.delete()) throw IOException("Could not delete the verified local resource.")
+    syncDirectory(root)
+    return mapOf("state" to "DELETED", "localResourceId" to localResourceId)
+  }
+
   fun verifyCommittedResource(
     localResourceId: String,
     extension: String,
