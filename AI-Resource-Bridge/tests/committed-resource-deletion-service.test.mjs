@@ -67,7 +67,6 @@ test("leaves DELETE_PENDING intact when native deletion fails for startup retry"
 
 test("recovers interrupted deletions and treats missing native files as deletion success", async () => {
   const h = harness();
-  h.pending = undefined;
   const rows = [{ ...record }];
   h.repository.listPendingDeletions = async () => rows;
   const result = await h.service.recoverPendingDeletions();
