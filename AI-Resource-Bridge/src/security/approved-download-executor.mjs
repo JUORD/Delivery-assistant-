@@ -55,7 +55,7 @@ export function createApprovedDownloadExecutor({ gate, guard, nativeClient } = {
   }
 
   return Object.freeze({
-    async approveAndDownload(binding) {
+    async approveAndDownload(binding, { onApprovalConsumed } = {}) {
       validateBinding(binding);
       const frozenBinding = Object.freeze({
         candidateId: binding.candidateId,
@@ -73,6 +73,10 @@ export function createApprovedDownloadExecutor({ gate, guard, nativeClient } = {
       const approval = gate.issue(frozenBinding);
       const authorized = gate.consume({ token: approval.token, ...frozenBinding });
       if (!authorized) throw new Error("The download approval could not be verified.");
+      if (onApprovalConsumed !== undefined && typeof onApprovalConsumed !== "function") {
+        throw new TypeError("Approval-consumed callback is invalid.");
+      }
+      if (onApprovalConsumed) await onApprovalConsumed(Date.now());
 
       const requestId = "secure-http-" + (++nextRequestId);
       const response = await nativeClient.downloadToTempFile(Object.freeze({
