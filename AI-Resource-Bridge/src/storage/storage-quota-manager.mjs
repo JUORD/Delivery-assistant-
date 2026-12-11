@@ -135,7 +135,7 @@ export function createStorageQuotaManager({ database, quotaBytes = 512 * 1024 * 
            SELECT o.operation_id
            FROM download_operations o
            INNER JOIN resources r ON r.local_resource_id = o.local_resource_id
-           WHERE o.state = 'COMPLETED' AND r.state = 'AVAILABLE'
+           WHERE o.state = 'COMPLETED' AND r.state IN ('AVAILABLE', 'DELETE_PENDING')
          )`,
         now
       );
