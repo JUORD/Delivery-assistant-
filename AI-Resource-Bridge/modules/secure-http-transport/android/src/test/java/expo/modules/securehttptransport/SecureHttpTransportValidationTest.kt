@@ -155,8 +155,7 @@ class SecureHttpTransportValidationTest {
       this["method"] = "POST"
       this["credentialAlias"] = "openai"
       this["bodyBase64"] = "e30="
-      this["bodyBase64"] = "e30="
-    this["headers"] = mapOf("Authorization" to "Bearer caller-secret")
+      this["headers"] = mapOf("Authorization" to "Bearer caller-secret")
     }
     assertThrows(IllegalArgumentException::class.java) {
       transport.executeOnce(request)
