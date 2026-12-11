@@ -11,8 +11,12 @@ import {
   View
 } from "react-native";
 import { openDatabaseAsync } from "expo-sqlite";
-import { nativeDnsResolver, nativeHttpClient, nativeResourceStorageClient } from "./modules/secure-http-transport";
+import { nativeApprovalTokenFactory, nativeDnsResolver, nativeFileDownloadClient, nativeHttpClient, nativeResourceStorageClient } from "./modules/secure-http-transport";
 import { initializeLocalResourceStorage } from "./src/storage/initialize-local-resource-storage.mjs";
+import { createSafeUrlGuard } from "./src/security/safe-url.mjs";
+import { createDownloadApprovalGate } from "./src/security/download-approval-gate.mjs";
+import { createApprovedDownloadExecutor } from "./src/security/approved-download-executor.mjs";
+import { createLocalResourceDownloadService } from "./src/storage/local-resource-download-service.mjs";
 import type { AvailableLibraryResourceRecord } from "./src/storage/resource-repository.mjs";
 import type { ResourceCandidate } from "./src/types/resources";
 import { createDefaultSearchCoordinator, createDefaultWikimediaImageInspector } from "./src/search/create-default-search-coordinator.mjs";
@@ -42,6 +46,10 @@ export default function App() {
   const [searching, setSearching] = useState(false);
   const [inspectingId, setInspectingId] = useState<string | null>(null);
   const [inspectionResults, setInspectionResults] = useState<Record<string, string>>({});
+  const [inspectionBindings, setInspectionBindings] = useState<Record<string, Awaited<ReturnType<typeof imageInspector.inspect>>>>({});
+  const [downloadService, setDownloadService] = useState<ReturnType<typeof createLocalResourceDownloadService> | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [downloadResults, setDownloadResults] = useState<Record<string, string>>({});
 
   const refreshLibrary = useCallback(async () => {
     if (!initializedStorage) return;
@@ -64,6 +72,21 @@ export default function App() {
       });
       if (!active) return;
       setInitializedStorage(initialized);
+      const guard = createSafeUrlGuard({ resolveHost: async hostname => [...await nativeDnsResolver(hostname)] });
+      const approvalGate = createDownloadApprovalGate({ tokenFactory: nativeApprovalTokenFactory });
+      const approvedExecutor = createApprovedDownloadExecutor({
+        gate: approvalGate,
+        guard,
+        nativeClient: nativeFileDownloadClient
+      });
+      setDownloadService(createLocalResourceDownloadService({
+        repository: initialized.repository,
+        executor: approvedExecutor,
+        storageClient: nativeResourceStorageClient,
+        cleanupTempFile: token => { nativeFileDownloadClient.deleteTempFile(token); },
+        idFactory: kind => `${kind === "operation" ? "op" : "local"}-${nativeApprovalTokenFactory()}`,
+        quotaManager: initialized.quotaManager
+      }));
       setStorageStatus("قاعدة البيانات والتخزين المحلي جاهزان");
       const { checked, recovered, pending } = initialized.recoveryResult;
       const staleCount = initialized.staleOperationRecovery.failed;
@@ -133,6 +156,47 @@ export default function App() {
     } finally {
       setInspectingId(null);
     }
+  };
+
+  const requestImageDownload = (candidate: ResourceCandidate) => {
+    const inspected = inspectionBindings[candidate.id];
+    if (!inspected || !downloadService) {
+      Alert.alert("التنزيل غير جاهز", "افحص المورد أولًا وانتظر اكتمال تهيئة التخزين.");
+      return;
+    }
+    const license = typeof inspected.metadata.license === "string"
+      ? inspected.metadata.license
+      : "غير معروف — تحقق من صفحة المصدر قبل الاستخدام";
+    Alert.alert(
+      "تأكيد تنزيل المورد",
+      `الملف: ${inspected.metadata.displayName}\nالحجم: ${formatBytes(inspected.binding.maxBytes)}\nالترخيص: ${license}\n\nسيتم تنزيل الملف إلى مساحة التطبيق الخاصة وفحصه قبل حفظه. هل توافق؟`,
+      [
+        { text: "إلغاء", style: "cancel" },
+        {
+          text: "أوافق، نزّل الملف",
+          onPress: () => {
+            void (async () => {
+              setDownloadingId(candidate.id);
+              setDownloadResults(current => ({ ...current, [candidate.id]: "جارٍ التنزيل والتحقق والحفظ..." }));
+              try {
+                const result = await downloadService.download(inspected.binding, inspected.metadata);
+                await refreshLibrary();
+                setDownloadResults(current => ({
+                  ...current,
+                  [candidate.id]: result.state === "AVAILABLE"
+                    ? `تم الحفظ والتحقق: ${result.displayName} · ${formatBytes(result.byteSize)}`
+                    : "اكتمل الطلب لكن المورد لم يصبح متاحًا."
+                }));
+              } catch {
+                setDownloadResults(current => ({ ...current, [candidate.id]: "فشل التنزيل أو التحقق؛ لم تتم إضافة المورد إلى المكتبة." }));
+              } finally {
+                setDownloadingId(null);
+              }
+            })();
+          }
+        }
+      ]
+    );
   };
 
   const testLocalAccess = async (item: AvailableLibraryResourceRecord) => {
@@ -288,6 +352,21 @@ export default function App() {
               {inspectionResults[candidate.id]
                 ? <Text style={styles.searchStatus}>{inspectionResults[candidate.id]}</Text>
                 : null}
+              {inspectionBindings[candidate.id]
+                ? <Pressable
+                    accessibilityRole="button"
+                    disabled={!downloadService || downloadingId !== null}
+                    onPress={() => requestImageDownload(candidate)}
+                    style={({ pressed }) => [styles.downloadButton, pressed && styles.pressed, (!downloadService || downloadingId !== null) && styles.disabled]}
+                  >
+                    {downloadingId === candidate.id
+                      ? <ActivityIndicator color="#dff3e8" />
+                      : <Text style={styles.downloadButtonText}>تنزيل بعد موافقتك</Text>}
+                  </Pressable>
+                : null}
+              {downloadResults[candidate.id]
+                ? <Text style={styles.searchStatus}>{downloadResults[candidate.id]}</Text>
+                : null}
             </View>
           ))}
         </View>
@@ -310,7 +389,7 @@ export default function App() {
           />
         )}
         <Text style={styles.description}>
-          البحث الفعلي متاح حاليًا للصور عبر Wikimedia Commons فقط. لم يتم تفعيل مزودات البحث الأخرى أو ربط نموذج ذكاء اصطناعي فعلي بعد.
+          البحث والتنزيل الآمن متاحان حاليًا للصور عبر Wikimedia Commons فقط. لم يتم تفعيل مزودات البحث الأخرى أو ربط نموذج ذكاء اصطناعي فعلي بعد.
           لا تعرض المكتبة مسارات الملفات الداخلية، ولا يُنفذ الحذف إلا بعد تأكيد صريح والتحقق من هوية الملف.
         </Text>
         <View style={styles.indicator}>
@@ -337,6 +416,8 @@ const styles = StyleSheet.create({
   searchStatus: { color: "#bdc8d5", fontSize: 11, lineHeight: 18, textAlign: "right" },
   searchResult: { paddingVertical: 8, borderTopWidth: 1, borderTopColor: "#3a4c60", gap: 3 },
   inspectButton: { minHeight: 34, alignSelf: "flex-start", paddingHorizontal: 13, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: "#293f56", borderWidth: 1, borderColor: "#526b85" },
+  downloadButton: { minHeight: 36, alignSelf: "flex-start", paddingHorizontal: 13, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: "#244737", borderWidth: 1, borderColor: "#47765e" },
+  downloadButtonText: { color: "#dff3e8", fontSize: 11, fontWeight: "700" },
   inspectButtonText: { color: "#d9e8ff", fontSize: 11, fontWeight: "700" },
   searchResultTitle: { color: "#f3f6fa", fontSize: 12, fontWeight: "600", textAlign: "right" },
   sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 24, marginBottom: 10 },
