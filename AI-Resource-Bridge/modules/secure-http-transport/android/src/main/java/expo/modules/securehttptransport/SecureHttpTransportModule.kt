@@ -31,5 +31,9 @@ class SecureHttpTransportModule : Module() {
     Function("cancel") { requestId: String ->
       transport.cancel(requestId)
     }
+
+    Function("createApprovalToken") {
+      SecureApprovalToken.generate()
+    }
   }
 }
