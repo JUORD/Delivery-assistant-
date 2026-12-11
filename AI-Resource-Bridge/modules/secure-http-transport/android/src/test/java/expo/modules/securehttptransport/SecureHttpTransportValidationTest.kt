@@ -94,6 +94,60 @@ class SecureHttpTransportValidationTest {
   }
 
   @Test
+  fun postRequiresNativeCredentialAliasAndBody() {
+    val missingAlias = validRequest().apply {
+      this["method"] = "POST"
+      this["bodyBase64"] = "e30="
+      this["headers"] = mapOf("Content-Type" to "application/json")
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      transport.executeOnce(missingAlias)
+    }
+
+    val missingBody = validRequest().apply {
+      this["method"] = "POST"
+      this["credentialAlias"] = "openai"
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      transport.executeOnce(missingBody)
+    }
+  }
+
+  @Test
+  fun postRejectsMalformedOrOversizedBody() {
+    val malformed = validRequest().apply {
+      this["method"] = "POST"
+      this["credentialAlias"] = "openai"
+      this["bodyBase64"] = "not base64"
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      transport.executeOnce(malformed)
+    }
+
+    val oversized = validRequest().apply {
+      this["method"] = "POST"
+      this["credentialAlias"] = "openai"
+      this["bodyBase64"] = "A".repeat(1_398_108)
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      transport.executeOnce(oversized)
+    }
+  }
+
+  @Test
+  fun postRejectsCallerSuppliedAuthorizationHeader() {
+    val request = validRequest().apply {
+      this["method"] = "POST"
+      this["credentialAlias"] = "openai"
+      this["bodyBase64"] = "e30="
+      this["headers"] = mapOf("Authorization" to "Bearer caller-secret")
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      transport.executeOnce(request)
+    }
+  }
+
+  @Test
   fun requiresAutomaticRedirectsToBeDisabled() = rejects {
     it["automaticRedirects"] = true
   }
