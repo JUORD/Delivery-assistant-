@@ -157,4 +157,43 @@ class SecureResourceStorageTest {
     }
     assertEquals("corrupted", finalFile.readText())
   }
+
+
+  @Test
+  fun verifiesCommittedFileAndReturnsOnlyOpaqueRelativeMetadata() {
+    val (storage, staging, resources) = harness()
+    val temp = writeTemp(staging)
+    storage.promote(
+      temp.name, "local-abcdefghijklmnop", "png", "image/png",
+      pngBytes.size.toLong(), 1024, sha256(pngBytes)
+    )
+
+    val result = storage.verifyCommittedResource(
+      "local-abcdefghijklmnop", "png", "image/png",
+      pngBytes.size.toLong(), sha256(pngBytes)
+    )
+
+    assertEquals("AVAILABLE", result["state"])
+    assertEquals("resources/local-abcdefghijklmnop.png", result["relativePath"])
+    assertEquals(sha256(pngBytes), result["sha256"])
+    assertFalse(result.values.any { it.toString().contains(resources.absolutePath) })
+  }
+
+  @Test
+  fun reportsMissingAndQuarantinesCorruptCommittedFiles() {
+    val (storage, _, resources) = harness()
+    val missing = storage.verifyCommittedResource(
+      "local-abcdefghijklmnop", "png", "image/png",
+      pngBytes.size.toLong(), sha256(pngBytes)
+    )
+    assertEquals("MISSING", missing["state"])
+
+    File(resources, "local-abcdefghijklmnop.png").writeText("corrupted")
+    val corrupt = storage.verifyCommittedResource(
+      "local-abcdefghijklmnop", "png", "image/png",
+      pngBytes.size.toLong(), sha256(pngBytes)
+    )
+    assertEquals("QUARANTINED", corrupt["state"])
+  }
+
 }
