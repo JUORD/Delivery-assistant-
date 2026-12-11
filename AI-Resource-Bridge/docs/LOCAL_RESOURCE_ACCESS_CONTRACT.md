@@ -8,7 +8,7 @@ The local library must let an authorized consumer read a verified resource witho
 
 - A caller starts from a database-backed `AVAILABLE` resource and must pass the existing native integrity lookup (containment, expected format, byte count, MIME, and SHA-256).
 - The native layer issues a cryptographically random, opaque, read-only capability bound to exactly one `localResourceId`, extension, MIME type, expected byte count, and SHA-256.
-- The capability is short-lived (requested TTL 60 seconds; native implementation must enforce a maximum of five minutes) and is held only inside the app-owned service. It is never returned by the model-facing handle API.
+- The capability is short-lived (requested TTL five minutes; native implementation enforces a maximum of five minutes) and is held only inside the app-owned service. It is never returned by the model-facing handle API.
 - The model-facing handle is a separate opaque identifier mapped in memory to the native capability. It must not be accepted as a path or URI by any filesystem API.
 - Reads are sequential, bounded to 64 KiB per chunk, and cannot exceed the verified resource byte count.
 - The native layer must reject expired, revoked, malformed, cross-resource, out-of-order, oversized, and replayed-after-completion requests.
