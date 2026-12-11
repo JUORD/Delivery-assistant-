@@ -2,7 +2,7 @@
 
 ## Status
 
-Design only. This document does not claim that SQLite persistence or final-file promotion has been implemented. It defines the contract to implement after the stacked native-download and approval changes are integrated.
+Partially implemented foundation. Expo SDK 58 compatible `expo-sqlite` and `expo-file-system` dependencies have been added, and the version-1 SQLite schema migration is implemented in `src/storage/schema.mjs`. The resource repository, app-private final-file adapter, atomic promotion/recovery, quotas, and startup reconciliation are not implemented yet. This document remains the target design; do not treat the migration alone as a working local-resource storage system.
 
 ## Goals
 
@@ -120,7 +120,7 @@ If the process stops between steps 6 and 8, recovery sees `COMMITTING` and check
 
 ## Implementation sequence
 
-1. Add and pin `expo-sqlite` compatible with the project's Expo SDK.
+1. [Partially complete] Add and pin `expo-sqlite` compatible with the project's Expo SDK and implement the version-1 schema migration.
 2. Add schema migrations and typed repository methods.
 3. Implement an app-private storage adapter and safe path resolver.
 4. Extend native streaming to write into a controlled staging directory and return opaque staging tokens, not arbitrary paths.
