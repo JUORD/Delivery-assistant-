@@ -15,6 +15,7 @@ import { nativeApprovalTokenFactory, nativeDnsResolver, nativeFileDownloadClient
 import { initializeLocalResourceStorage } from "./src/storage/initialize-local-resource-storage.mjs";
 import { createSafeUrlGuard } from "./src/security/safe-url.mjs";
 import { createDownloadApprovalGate } from "./src/security/download-approval-gate.mjs";
+import type { DownloadApprovalBinding } from "./src/security/download-approval-gate.mjs";
 import { createApprovedDownloadExecutor } from "./src/security/approved-download-executor.mjs";
 import { createLocalResourceDownloadService } from "./src/storage/local-resource-download-service.mjs";
 import type { AvailableLibraryResourceRecord } from "./src/storage/resource-repository.mjs";
@@ -278,7 +279,13 @@ export default function App() {
           return result;
         },
         downloadResource: async (binding, metadata) => {
-          const result = await downloadService.download(binding, metadata);
+          const approvedBinding: DownloadApprovalBinding = {
+            candidateId: binding.candidateId,
+            inspectedUrl: binding.inspectedUrl,
+            expectedExtension: binding.expectedExtension as DownloadApprovalBinding["expectedExtension"],
+            maxBytes: binding.maxBytes
+          };
+          const result = await downloadService.download(approvedBinding, metadata);
           await refreshLibrary();
           return result;
         },
