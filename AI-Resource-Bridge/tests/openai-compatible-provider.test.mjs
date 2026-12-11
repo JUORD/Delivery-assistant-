@@ -39,6 +39,7 @@ test("provider sends bounded JSON through pinned native POST and native credenti
   assert.equal("apiKey" in requests[0], false);
   const body = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(requests[0].bodyBase64), c => c.charCodeAt(0))));
   assert.equal(body.model, "test-model");
+  assert.equal(body.max_completion_tokens, 2048);
 });
 
 test("provider normalizes tool calls and retains provider message for tool continuation", async () => {
@@ -98,6 +99,16 @@ test("provider closes the abort race between listener registration and native ex
   await assert.rejects(
     provider.complete({ messages: [{ role: "user", content: "hello" }], signal }),
     /cancelled/
+  );
+  assert.equal(requests.length, 0);
+});
+
+
+test("provider caps conversation input independently of the HTTP byte limit", async () => {
+  const { provider, requests } = setup({});
+  await assert.rejects(
+    provider.complete({ messages: [{ role: "user", content: "x".repeat(128 * 1024 + 1) }] }),
+    /configured input limit/
   );
   assert.equal(requests.length, 0);
 });
