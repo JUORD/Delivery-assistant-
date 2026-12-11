@@ -11,6 +11,7 @@ export interface ExpoSecureHttpModule {
   cancel(requestId: string): void;
   createApprovalToken(): string;
   promoteTempFile(request: NativeResourcePromotionRequest): Promise<NativeResourcePromotionResponse>;
+  verifyCommittedResource(request: NativeResourceVerificationRequest): Promise<NativeResourceVerificationResponse>;
 }
 
 export type NativeFileDownloadRequest = NativeSingleHopRequest & {
@@ -65,3 +66,22 @@ export interface NativeResourceStorageClient {
 export declare function createNativeResourceStorageClient(
   nativeModule: ExpoSecureHttpModule
 ): NativeResourceStorageClient;
+
+export interface NativeResourceVerificationRequest {
+  readonly localResourceId: string;
+  readonly extension: "glb" | "png" | "jpg" | "jpeg";
+  readonly contentType: string;
+  readonly expectedByteCount: number;
+  readonly expectedSha256: string;
+}
+export type NativeResourceVerificationResponse =
+  | { readonly state: "MISSING" | "QUARANTINED"; readonly localResourceId: string }
+  | {
+      readonly state: "AVAILABLE";
+      readonly localResourceId: string;
+      readonly relativePath: string;
+      readonly byteCount: number;
+      readonly sha256: string;
+      readonly validatedExtension: "glb" | "png" | "jpg" | "jpeg";
+      readonly contentType: string;
+    };
