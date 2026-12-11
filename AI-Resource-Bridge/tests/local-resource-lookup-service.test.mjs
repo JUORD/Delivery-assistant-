@@ -96,3 +96,12 @@ test("rejects malformed opaque identifiers before SQLite access", async () => {
   await assert.rejects(h.service.getLocalResource("../escape"), /ID format is invalid/);
   assert.equal(h.calls.length, 0);
 });
+
+test("quarantines malformed SQLite metadata before invoking native storage", async () => {
+  const h = harness({ rowValue: { ...row, relative_path: "resources/../../outside.glb" } });
+  assert.equal(await h.service.getLocalResource(id), null);
+  assert.equal(h.calls.some(call => call[0] === "verify"), false);
+  assert.deepEqual(h.calls[1], ["unavailable", {
+    localResourceId: id, state: "QUARANTINED", errorCode: "RESOURCE_METADATA_INVALID"
+  }]);
+});
