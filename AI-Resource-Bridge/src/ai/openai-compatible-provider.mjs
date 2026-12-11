@@ -102,6 +102,10 @@ export function createOpenAICompatibleProvider({
       }
       const abort = () => nativeHttpClient.cancel(requestId);
       signal?.addEventListener?.("abort", abort, { once: true });
+      if (signal?.aborted) {
+        signal?.removeEventListener?.("abort", abort);
+        throw new Error("AI request was cancelled.");
+      }
       let response;
       try {
         response = await nativeHttpClient.executeOnce({
