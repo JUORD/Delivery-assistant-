@@ -303,7 +303,7 @@ internal class SecureHttpTransport(
       val name = rawName as? String ?: throw IllegalArgumentException("Header name is invalid.")
       val value = rawValue as? String ?: throw IllegalArgumentException("Header value is invalid.")
       val normalizedName = name.lowercase(Locale.ROOT)
-      require(normalizedName == "accept" || normalizedName == "accept-language" || (method == "POST" && normalizedName == "content-type")) {
+      require(normalizedName == "accept" || normalizedName == "accept-language" || normalizedName == "user-agent" || (method == "POST" && normalizedName == "content-type")) {
         "Request header is not allowed."
       }
       require(value.length <= 256 && !value.contains('\r') && !value.contains('\n')) {
@@ -316,7 +316,11 @@ internal class SecureHttpTransport(
         }
         headers["Content-Type"] = "application/json; charset=utf-8"
       } else {
-        headers[if (normalizedName == "accept") "Accept" else "Accept-Language"] = value
+        headers[when (normalizedName) {
+          "accept" -> "Accept"
+          "accept-language" -> "Accept-Language"
+          else -> "User-Agent"
+        }] = value
       }
     }
 
