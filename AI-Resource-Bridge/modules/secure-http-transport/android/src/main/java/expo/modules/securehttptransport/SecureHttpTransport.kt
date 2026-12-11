@@ -30,7 +30,10 @@ internal class SecureHttpTransport(
   },
   private val allowedHttpsPort: Int = 443,
   private val configureClientForTesting: (OkHttpClient.Builder) -> Unit = {},
-  private val credentialReader: (String) -> String = { throw IllegalStateException("Provider credentials are unavailable.") }
+  private val credentialReader: (String) -> String = { throw IllegalStateException("Provider credentials are unavailable.") },
+  private val providerHostValidator: (String, String) -> Boolean = { alias, hostname ->
+    alias == "openai" && hostname.equals("api.openai.com", ignoreCase = true)
+  }
 ) {
   init {
     require(allowedHttpsPort in 1..65535) { "Configured HTTPS port is invalid." }
@@ -248,6 +251,9 @@ internal class SecureHttpTransport(
       val alias = input["credentialAlias"] as? String
         ?: throw IllegalArgumentException("Provider credential alias is required.")
       require(alias.matches(Regex("^[a-z][a-z0-9_-]{1,31}$"))) { "Provider credential alias is invalid." }
+      require(providerHostValidator(alias, hostname)) {
+        "Provider credentials cannot be sent to this hostname."
+      }
       alias
     } else {
       require(input["credentialAlias"] == null && input["bodyBase64"] == null) {
