@@ -18,6 +18,7 @@ class SecureHttpTransportModule : Module() {
       ?: throw IllegalStateException("Android private file storage is unavailable.")
     return ManagedResourceDirectory.resolve(filesDirectory)
   }
+
   override fun definition() = ModuleDefinition {
     Name("SecureHttpTransport")
 
