@@ -472,6 +472,74 @@ export default function App() {
         <Text style={styles.recovery}>{recoveryStatus}</Text>
         <Text style={styles.maintenance}>{maintenanceStatus}</Text>
         <Text style={styles.maintenance}>{accessTestStatus}</Text>
+        <View style={styles.aiPanel}>
+          <Text style={styles.sectionTitle}>ربط نموذج الذكاء الاصطناعي</Text>
+          <Text style={styles.resourceMeta}>يُحفظ مفتاح API مشفرًا باستخدام Android Keystore، ولا يُرسل ضمن رسائل المحادثة.</Text>
+          <TextInput
+            value={providerApiKey}
+            onChangeText={setProviderApiKey}
+            placeholder={providerConfigured ? "مفتاح محفوظ — أدخل مفتاحًا جديدًا للاستبدال" : "أدخل مفتاح OpenAI API"}
+            placeholderTextColor="#8295a8"
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={!connectingAI}
+            style={styles.searchInput}
+          />
+          <TextInput
+            value={aiModel}
+            onChangeText={setAiModel}
+            placeholder="gpt-4o-mini"
+            placeholderTextColor="#8295a8"
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={!connectingAI}
+            style={styles.searchInput}
+          />
+          <View style={styles.aiActions}>
+            <Pressable
+              accessibilityRole="button"
+              disabled={connectingAI || (!providerApiKey.trim() && !providerConfigured) || !initializedStorage}
+              onPress={() => { void connectAIProvider(); }}
+              style={({ pressed }) => [styles.searchButton, styles.aiConnectButton, pressed && styles.pressed, (connectingAI || (!providerApiKey.trim() && !providerConfigured) || !initializedStorage) && styles.disabled]}
+            >
+              {connectingAI ? <ActivityIndicator color="#d9e8ff" /> : <Text style={styles.searchButtonText}>حفظ المفتاح وتجهيز النموذج</Text>}
+            </Pressable>
+            {providerConfigured ? (
+              <Pressable accessibilityRole="button" onPress={() => { void removeAIProviderCredential(); }} style={({ pressed }) => [styles.deleteButton, pressed && styles.pressed]}>
+                <Text style={styles.deleteText}>حذف المفتاح</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          <Text style={styles.searchStatus}>{aiStatus}</Text>
+          {resourceAssistant ? (
+            <View style={styles.chatPanel}>
+              {chatMessages.slice(-8).map((message, index) => (
+                <View key={`${index}-${message.role}`} style={message.role === "user" ? styles.userBubble : styles.assistantBubble}>
+                  <Text style={styles.chatRole}>{message.role === "user" ? "أنت" : "المساعد"}</Text>
+                  <Text style={styles.chatText}>{message.content}</Text>
+                </View>
+              ))}
+              <TextInput
+                value={chatInput}
+                onChangeText={setChatInput}
+                placeholder="اطلب البحث عن مورد أو قراءة ملف محفوظ..."
+                placeholderTextColor="#8295a8"
+                editable={!sendingAIMessage}
+                multiline
+                style={styles.chatInput}
+              />
+              <Pressable
+                accessibilityRole="button"
+                disabled={sendingAIMessage || !chatInput.trim()}
+                onPress={() => { void sendAIMessage(); }}
+                style={({ pressed }) => [styles.searchButton, pressed && styles.pressed, (sendingAIMessage || !chatInput.trim()) && styles.disabled]}
+              >
+                {sendingAIMessage ? <ActivityIndicator color="#d9e8ff" /> : <Text style={styles.searchButtonText}>إرسال إلى النموذج</Text>}
+              </Pressable>
+            </View>
+          ) : null}
+        </View>
         <View style={styles.searchPanel}>
           <Text style={styles.sectionTitle}>بحث حقيقي عن الصور</Text>
           <TextInput
@@ -572,6 +640,15 @@ const styles = StyleSheet.create({
   status: { color: "#b9d5c5", fontSize: 16, fontWeight: "600", marginTop: 18, textAlign: "right" },
   recovery: { color: "#d8c99d", fontSize: 12, lineHeight: 20, marginTop: 8, textAlign: "right" },
   maintenance: { color: "#a8c2d8", fontSize: 11, lineHeight: 18, marginTop: 7, textAlign: "right" },
+  aiPanel: { marginTop: 16, padding: 14, borderRadius: 13, backgroundColor: "#202d3b", borderWidth: 1, borderColor: "#3a4c60", gap: 9 },
+  aiActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  aiConnectButton: { flex: 1, paddingHorizontal: 8 },
+  chatPanel: { marginTop: 10, gap: 8 },
+  userBubble: { alignSelf: "flex-end", maxWidth: "90%", backgroundColor: "#29445a", padding: 10, borderRadius: 12 },
+  assistantBubble: { alignSelf: "flex-start", maxWidth: "90%", backgroundColor: "#26372f", padding: 10, borderRadius: 12 },
+  chatRole: { color: "#9fb7cc", fontSize: 10, fontWeight: "700", marginBottom: 4 },
+  chatText: { color: "#eef3f8", fontSize: 13, lineHeight: 19, textAlign: "right" },
+  chatInput: { minHeight: 56, maxHeight: 120, borderWidth: 1, borderColor: "#42556a", borderRadius: 10, color: "#f3f6fa", padding: 12, textAlign: "right" },
   searchPanel: { marginTop: 18, padding: 14, borderRadius: 13, backgroundColor: "#202d3b", borderWidth: 1, borderColor: "#3a4c60", gap: 9 },
   searchInput: { minHeight: 44, borderRadius: 9, paddingHorizontal: 12, color: "#f3f6fa", backgroundColor: "#111b27", borderWidth: 1, borderColor: "#40536a", textAlign: "left" },
   searchButton: { minHeight: 42, alignItems: "center", justifyContent: "center", borderRadius: 9, backgroundColor: "#34516f" },
