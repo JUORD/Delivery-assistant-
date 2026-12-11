@@ -3,6 +3,7 @@ const VERIFICATION_LEVELS = new Set(["quick", "medium", "deep"]);
 const REQUIREMENT_STATUSES = new Set(["required", "preferred"]);
 const MAX_RESULTS = 30;
 const MAX_TEXT = 2000;
+const MAX_CHUNK_BYTES = 64 * 1024;
 
 function issue(path, message) { return { path, message }; }
 function isRecord(value) { return value !== null && typeof value === "object" && !Array.isArray(value); }
@@ -51,7 +52,21 @@ function validateToolInput(toolName, input) {
   }
   if (toolName === "get_local_resource") {
     const issues = rejectUnknownKeys(input, new Set(["localResourceId"]));
-    if (!isSafeId(input.localResourceId)) issues.push(issue("localResourceId", "Expected a valid local resource ID."));
+    if (!isSafeId(input.localResourceId)) issues.push(issue("localResourceId", "Expected a valid resource ID."));
+    return issues;
+  }
+  if (toolName === "read_local_resource") {
+    const issues = rejectUnknownKeys(input, new Set(["handleId", "offset", "maxBytes"]));
+    if (typeof input.handleId !== "string" || !/^handle-[A-Za-z0-9_-]{16,64}$/.test(input.handleId)) issues.push(issue("handleId", "Expected a valid opaque resource handle."));
+    if (!Number.isSafeInteger(input.offset) || input.offset < 0) issues.push(issue("offset", "Expected a non-negative safe integer offset."));
+    if (input.maxBytes !== undefined && (!Number.isSafeInteger(input.maxBytes) || input.maxBytes < 1 || input.maxBytes > MAX_CHUNK_BYTES)) {
+      issues.push(issue("maxBytes", `Expected an integer from 1 to ${MAX_CHUNK_BYTES}.`));
+    }
+    return issues;
+  }
+  if (toolName === "release_local_resource") {
+    const issues = rejectUnknownKeys(input, new Set(["handleId"]));
+    if (typeof input.handleId !== "string" || !/^handle-[A-Za-z0-9_-]{16,64}$/.test(input.handleId)) issues.push(issue("handleId", "Expected a valid opaque resource handle."));
     return issues;
   }
   return [issue("toolName", "Unknown tool name.")];
@@ -61,7 +76,6 @@ export function safeParseToolInput(toolName, input) {
   const issues = validateToolInput(toolName, input);
   return issues.length ? { success: false, issues } : { success: true, data: input };
 }
-
 export function parseToolInput(toolName, input) {
   const result = safeParseToolInput(toolName, input);
   if (!result.success) {
