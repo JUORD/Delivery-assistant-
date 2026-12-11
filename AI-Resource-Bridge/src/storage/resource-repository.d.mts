@@ -58,6 +58,10 @@ export interface ResourceRepository {
   markStaleOperationsFailed(options?: { olderThanMs?: number }): Promise<Readonly<{ failed: number; cutoff: number }>>;
   listProtectedStagingTokens(): Promise<readonly string[]>;
   listRecoverableCommits(): Promise<readonly Record<string, unknown>[]>;
+  requestDeletion(localResourceId: string): Promise<{ readonly localResourceId: string; readonly state: "DELETE_PENDING"; readonly updatedAt: number }>;
+  listPendingDeletions(): Promise<readonly Record<string, unknown>[]>;
+  completeDeletion(input: { localResourceId: string }): Promise<{ readonly localResourceId: string; readonly state: "MISSING"; readonly updatedAt: number }>;
+  quarantinePendingDeletion(input: { localResourceId: string; errorCode?: string }): Promise<{ readonly localResourceId: string; readonly state: "QUARANTINED"; readonly updatedAt: number }>;
 }
 export declare function createResourceRepository(options: {
   database: {
