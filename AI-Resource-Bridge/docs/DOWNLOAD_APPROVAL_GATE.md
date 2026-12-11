@@ -17,7 +17,7 @@ Any mismatch rejects the authorization. A mismatch consumes the token so it cann
 
 ## Token generation and lifecycle
 
-- The caller must inject a cryptographically secure token factory backed by the native platform secure random generator.
+- The Android module now exposes `createApprovalToken`, backed by Java `SecureRandom` and 256 random bits encoded as URL-safe Base64 without padding. The JavaScript adapter `createNativeApprovalTokenFactory` validates the returned 43-character token and can be injected into this gate.
 - There is intentionally no `Math.random()` fallback.
 - Tokens are held only in memory, expire after a bounded lifetime (default 60 seconds), and are consumed once.
 - Pending approvals are bounded (default 32); expired entries are pruned on access.
@@ -33,7 +33,7 @@ Any mismatch rejects the authorization. A mismatch consumes the token so it cann
 5. Immediately before starting the native download, call `gate.consume({ token, ...sameBinding })`.
 6. Only proceed when the result is exactly `true`; then use the same frozen binding to construct the native request.
 
-The token factory must be connected to a secure native random source before production use. This JavaScript module is a policy primitive, not a complete UI integration. It does not itself prove that a human tapped a button; that guarantee belongs to the application layer that controls access to `issue`.
+The native token generator is implemented and covered by Kotlin unit tests. The remaining production requirement is to ensure only the trusted UI confirmation path can call `issue`, and to wire the generated token into that UI flow. This JavaScript module is a policy primitive, not a complete UI integration. It does not itself prove that a human tapped a button; that guarantee belongs to the application layer that controls access to `issue`.
 
 ## Explicit non-goals
 
