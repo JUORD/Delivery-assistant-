@@ -78,21 +78,27 @@ internal class SecureResourceStorage(
     // after rechecking signature, byte count, and digest.
     if (destination.exists()) {
       if (canonicalSource.exists()) {
-        throw IOException("Both staging and final resource files exist; refusing ambiguous recovery.")
+        // A crash can occur after reserving the destination name but before
+        // the atomic rename. Only an empty regular placeholder is safe to
+        // discard; any non-empty collision remains ambiguous and fail-closed.
+        if (!destination.isFile || destination.length() != 0L || !destination.delete()) {
+          throw IOException("Both staging and final resource files exist; refusing ambiguous recovery.")
+        }
+      } else {
+        if (!destination.isFile || destination.length() != expectedByteCount ||
+          destination.length() > maxBytes) {
+          throw IOException("Existing committed resource does not match the expected size.")
+        }
+        val validatedFormat = DownloadFileValidator.validate(
+          destination, normalizedExtension, declaredMimeType
+        )
+        val actualSha256 = sha256(destination)
+        if (actualSha256 != expectedSha256) {
+          throw IOException("Existing committed resource digest does not match.")
+        }
+        syncDirectory(resourceRoot)
+        return promotionResult(localResourceId, fileName, expectedByteCount, actualSha256, validatedFormat)
       }
-      if (!destination.isFile || destination.length() != expectedByteCount ||
-        destination.length() > maxBytes) {
-        throw IOException("Existing committed resource does not match the expected size.")
-      }
-      val validatedFormat = DownloadFileValidator.validate(
-        destination, normalizedExtension, declaredMimeType
-      )
-      val actualSha256 = sha256(destination)
-      if (actualSha256 != expectedSha256) {
-        throw IOException("Existing committed resource digest does not match.")
-      }
-      syncDirectory(resourceRoot)
-      return promotionResult(localResourceId, fileName, expectedByteCount, actualSha256, validatedFormat)
     }
 
     if (!stagingRoot.isDirectory || !canonicalSource.isFile) {
