@@ -105,6 +105,33 @@ class SecureHttpTransportIntegrationTest {
     }
   }
 
+
+  @Test
+  fun authenticatedJsonPostInjectsCredentialNativelyAndSendsBoundedBody() {
+    HttpsHarness().use { harness ->
+      harness.server.enqueue(MockResponse().setBody("""{"choices":[{"message":{"content":"hello"}}]}"""))
+      val payload = """{"model":"test-model","messages":[{"role":"user","content":"hello"}]}"""
+      val encoded = Base64.encodeToString(payload.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+      val request = harness.request().toMutableMap().apply {
+        this["method"] = "POST"
+        this["credentialAlias"] = "openai"
+        this["bodyBase64"] = encoded
+        this["headers"] = mapOf(
+          "Accept" to "application/json",
+          "Content-Type" to "application/json; charset=utf-8"
+        )
+      }
+
+      val response = harness.transport.executeOnce(request)
+      assertEquals(200, response["status"])
+      val received = harness.server.takeRequest(3, TimeUnit.SECONDS)
+      assertNotNull(received)
+      assertEquals("Bearer sk-test-credential-value", received!!.getHeader("Authorization"))
+      assertEquals(payload, received.body.readUtf8())
+      assertEquals(1, harness.server.requestCount)
+    }
+  }
+
   private class HttpsHarness(certificateHost: String = HOST) : AutoCloseable {
     val server = MockWebServer()
     private val heldCertificate = HeldCertificate.Builder()
@@ -139,6 +166,10 @@ class SecureHttpTransportIntegrationTest {
           clientCertificates.sslSocketFactory(),
           clientCertificates.trustManager
         )
+      },
+      credentialReader = { alias ->
+        if (alias == "openai") "sk-test-credential-value"
+        else throw IllegalArgumentException("Unknown credential alias.")
       }
     )
 
