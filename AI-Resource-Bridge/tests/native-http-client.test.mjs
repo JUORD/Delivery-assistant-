@@ -360,3 +360,75 @@ test("adapts bounded native staging listings and token-only deletion", async () 
   assert.deepEqual(calls, ["resource-old123.part"]);
   assert.throws(() => client.deleteTempFile("../private.db"), /token/);
 });
+
+
+test("adapts native scoped resource grants, chunk reads, and revocation", async () => {
+  const { createNativeResourceStorageClient } = await import("../src/security/native-http-client.mjs");
+  const calls = [];
+  const token = "T".repeat(43);
+  const client = createNativeResourceStorageClient({
+    async promoteTempFile() {},
+    async verifyCommittedResource() {},
+    async createResourceAccessGrant(request) {
+      calls.push(["create", request]);
+      return { accessToken: token, expiresAt: Date.now() + 60_000 };
+    },
+    async readResourceChunk(request) {
+      calls.push(["read", request]);
+      return { offset: request.offset, byteCount: 3, dataBase64: "AQID", eof: true };
+    },
+    revokeResourceAccessGrant(request) {
+      calls.push(["revoke", request]);
+      return { revoked: true };
+    }
+  });
+  const grant = await client.createResourceAccessGrant({
+    localResourceId: "local-abcdefghijklmnop",
+    extension: "png",
+    contentType: "image/png",
+    expectedByteCount: 3,
+    expectedSha256: "a".repeat(64),
+    requestedTtlMs: 60_000
+  });
+  assert.equal(grant.accessToken, token);
+  const chunk = await client.readResourceChunk({ accessToken: token, offset: 0, maxBytes: 64 });
+  assert.deepEqual(chunk, { offset: 0, byteCount: 3, dataBase64: "AQID", eof: true });
+  assert.equal(await client.revokeResourceAccessGrant({ accessToken: token }), true);
+  assert.deepEqual(calls.map(call => call[0]), ["create", "read", "revoke"]);
+});
+
+test("rejects malformed native grant and chunk responses", async () => {
+  const { createNativeResourceStorageClient } = await import("../src/security/native-http-client.mjs");
+  const token = "T".repeat(43);
+  const client = createNativeResourceStorageClient({
+    async promoteTempFile() {},
+    async verifyCommittedResource() {},
+    async createResourceAccessGrant() {
+      return { accessToken: "bad", expiresAt: Date.now() + 60_000 };
+    },
+    async readResourceChunk() {
+      return { offset: 0, byteCount: 9, dataBase64: "AQID", eof: true };
+    },
+    revokeResourceAccessGrant() { return { revoked: true }; }
+  });
+  await assert.rejects(client.createResourceAccessGrant({
+    localResourceId: "local-abcdefghijklmnop",
+    extension: "png",
+    contentType: "image/png",
+    expectedByteCount: 3,
+    expectedSha256: "a".repeat(64),
+    requestedTtlMs: 60_000
+  }), /response is invalid/);
+  // Valid grant response is substituted after the malformed grant assertion.
+  const native = {
+    async promoteTempFile() {},
+    async verifyCommittedResource() {},
+    async createResourceAccessGrant() { return { accessToken: token, expiresAt: Date.now() + 60_000 }; },
+    async readResourceChunk() { return { offset: 0, byteCount: 9, dataBase64: "AQID", eof: true }; },
+    revokeResourceAccessGrant() { return { revoked: true }; }
+  };
+  const validClient = createNativeResourceStorageClient(native);
+  await assert.rejects(validClient.readResourceChunk({
+    accessToken: token, offset: 0, maxBytes: 16
+  }), /response is invalid/);
+});
