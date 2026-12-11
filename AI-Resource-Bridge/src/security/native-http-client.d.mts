@@ -61,6 +61,7 @@ export interface NativeResourcePromotionResponse {
 
 export interface NativeResourceStorageClient {
   promoteTempFile(request: NativeResourcePromotionRequest): Promise<NativeResourcePromotionResponse>;
+  verifyCommittedResource(request: NativeResourceVerificationRequest): Promise<NativeResourceVerificationResponse>;
 }
 
 export declare function createNativeResourceStorageClient(
