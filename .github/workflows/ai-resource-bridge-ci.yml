@@ -60,11 +60,17 @@ jobs:
       - name: Generate Android native project
         run: npx expo prebuild --platform android --no-install --non-interactive
 
-      - name: Compile Android app and run native unit tests
+      - name: Compile bundled Android APK and run native unit tests
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew :app:assembleDebug testDebugUnitTest --no-daemon --stacktrace
+          ./gradlew :app:assembleRelease testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Verify APK contains the packaged JavaScript bundle
+        run: |
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          unzip -l "$APK" | grep -E 'assets/index\.android\.bundle|assets/index\.android\.bundle\.hbc'
 
       - name: Upload Android unit test reports
         if: always()
@@ -77,10 +83,10 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-      - name: Upload installable Android debug APK
+      - name: Upload installable Android APK with bundled JavaScript
         uses: actions/upload-artifact@v4
         with:
-          name: delivery-assistant-debug-apk
-          path: AI-Resource-Bridge/android/app/build/outputs/apk/debug/app-debug.apk
+          name: delivery-assistant-installable-apk
+          path: AI-Resource-Bridge/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 7
