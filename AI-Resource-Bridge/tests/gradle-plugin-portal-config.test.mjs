@@ -12,7 +12,7 @@ test("Expo config registers the Gradle Plugin Portal config plugin", async () =>
 
 test("adds Plugin Portal when pluginManagement has no repositories block", () => {
   const result = plugin.withPluginPortal("pluginManagement {\n    includeBuild(\"../node_modules/@react-native/gradle-plugin\")\n}\n");
-  assert.match(result, /pluginManagement\\s*\\{[\\s\\S]*?repositories\\s*\\{[\\s\\S]*?gradlePluginPortal\\s*\\(\\)/);
+  assert.match(result, /pluginManagement\s*\{[\s\S]*?repositories\s*\{[\s\S]*?gradlePluginPortal\s*\(\)/);
   assert.match(result, /includeBuild/);
 });
 
@@ -20,13 +20,13 @@ test("adds Plugin Portal to an existing repository block without duplicates", ()
   const source = "pluginManagement { repositories { google(); mavenCentral() } }";
   const once = plugin.withPluginPortal(source);
   const twice = plugin.withPluginPortal(once);
-  assert.equal((twice.match(/gradlePluginPortal\\s*\\(/g) ?? []).length, 1);
-  assert.match(twice, /google\\(\\)/);
-  assert.match(twice, /mavenCentral\\(\\)/);
+  assert.equal((twice.match(/gradlePluginPortal\s*\(/g) ?? []).length, 1);
+  assert.match(twice, /google\(\)/);
+  assert.match(twice, /mavenCentral\(\)/);
 });
 
 test("creates pluginManagement when settings do not define it", () => {
   const result = plugin.withPluginPortal("rootProject.name = \"Example\"\n");
-  assert.match(result, /^pluginManagement\\s*\\{/);
-  assert.match(result, /gradlePluginPortal\\s*\\(/);
+  assert.match(result, /^pluginManagement\s*\{/);
+  assert.match(result, /gradlePluginPortal\s*\(/);
 });
