@@ -13,6 +13,7 @@ export interface ExpoSecureHttpModule {
   createApprovalToken(): string;
   promoteTempFile(request: NativeResourcePromotionRequest): Promise<NativeResourcePromotionResponse>;
   verifyCommittedResource(request: NativeResourceVerificationRequest): Promise<NativeResourceVerificationResponse>;
+  deleteCommittedResource(request: NativeResourceVerificationRequest): Promise<NativeResourceDeletionResponse>;
 }
 
 export interface NativeStagingEntry {
@@ -67,9 +68,13 @@ export interface NativeResourcePromotionResponse {
   readonly contentType: string;
 }
 
+export type NativeResourceDeletionResponse =
+  | { readonly state: "DELETED" | "IDENTITY_MISMATCH"; readonly localResourceId: string };
+
 export interface NativeResourceStorageClient {
   promoteTempFile(request: NativeResourcePromotionRequest): Promise<NativeResourcePromotionResponse>;
   verifyCommittedResource(request: NativeResourceVerificationRequest): Promise<NativeResourceVerificationResponse>;
+  deleteCommittedResource(request: NativeResourceVerificationRequest): Promise<NativeResourceDeletionResponse>;
   listStagingFiles(): Promise<readonly NativeStagingEntry[]>;
   deleteTempFile(token: string): boolean;
 }
