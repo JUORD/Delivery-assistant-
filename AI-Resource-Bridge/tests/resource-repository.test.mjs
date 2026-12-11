@@ -70,21 +70,21 @@ test("rejects illegal state transitions before touching SQLite", async () => {
 
 test("prepareCommit writes a COMMITTING row and conditionally binds the operation", async () => {
   const h = harness();
-  const result = await h.repository.prepareCommit({ operationId, resource });
+  const result = await h.repository.prepareCommit({ operationId, stagingFileToken: "resource-abc123.part", resource });
   assert.equal(result.state, "COMMITTING");
   assert.equal(h.calls[1].scope, "transaction");
   assert.match(h.calls[1].sql, /INSERT INTO resources/);
-  assert.match(h.calls[2].sql, /state = 'COMMITTING'/);
-  assert.deepEqual(h.calls[2].params.slice(0, 5), [localResourceId, 1000, operationId, resource.candidateId, "glb"]);
+  assert.match(h.calls[2].sql, /staging_file_token = \?/);
+  assert.deepEqual(h.calls[2].params.slice(0, 6), [localResourceId, "resource-abc123.part", 1000, operationId, resource.candidateId, "glb"]);
 });
 
 test("rejects path traversal and mismatched file extensions before opening a transaction", async () => {
   const h = harness();
   await assert.rejects(h.repository.prepareCommit({
-    operationId, resource: { ...resource, relativePath: "resources/../../private.glb" }
+    operationId, stagingFileToken: "resource-abc123.part", resource: { ...resource, relativePath: "resources/../../private.glb" }
   }), /relative path is unsafe/);
   await assert.rejects(h.repository.prepareCommit({
-    operationId, resource: { ...resource, relativePath: "resources/abcdefghijklmnop.png" }
+    operationId, stagingFileToken: "resource-abc123.part", resource: { ...resource, relativePath: "resources/abcdefghijklmnop.png" }
   }), /relative path is unsafe/);
   assert.equal(h.calls.length, 0);
 });
@@ -137,13 +137,21 @@ test("requires a consumed approval timestamp before entering DOWNLOADING", async
 test("rejects unsafe display names, mismatched MIME, and non-HTTPS provenance", async () => {
   const h = harness();
   await assert.rejects(h.repository.prepareCommit({
-    operationId, resource: { ...resource, displayName: "../model.glb" }
+    operationId, stagingFileToken: "resource-abc123.part", resource: { ...resource, displayName: "../model.glb" }
   }), /unsafe characters/);
   await assert.rejects(h.repository.prepareCommit({
-    operationId, resource: { ...resource, mediaType: "image/png" }
+    operationId, stagingFileToken: "resource-abc123.part", resource: { ...resource, mediaType: "image/png" }
   }), /does not match its extension/);
   await assert.rejects(h.repository.prepareCommit({
-    operationId, resource: { ...resource, sourceUrl: "http://cdn.example/model.glb" }
+    operationId, stagingFileToken: "resource-abc123.part", resource: { ...resource, sourceUrl: "http://cdn.example/model.glb" }
   }), /secure provenance policy/);
+  assert.equal(h.calls.length, 0);
+});
+
+test("rejects malformed staging tokens before opening a commit transaction", async () => {
+  const h = harness();
+  await assert.rejects(h.repository.prepareCommit({
+    operationId, stagingFileToken: "../secret.part", resource
+  }), /Staging file token is invalid/);
   assert.equal(h.calls.length, 0);
 });
