@@ -14,8 +14,8 @@ function header(headers, name) {
 
 function safeDisplayName(title, extension) {
   const cleaned = String(title ?? "image")
-    .replace(/[\\/\\u0000-\\u001f]/g, "_")
-    .replace(/\\s+/g, " ")
+    .replace(/[\/\\\u0000-\u001f]/g, "_")
+    .replace(/\s+/g, " ")
     .trim()
     .slice(0, 180) || "image";
   return new RegExp("\\." + extension + "$", "i").test(cleaned)
@@ -60,7 +60,7 @@ export function createWikimediaImageInspector({ transport } = {}) {
       if (!extension) throw new TypeError("The inspected image MIME type is not supported.");
 
       const rawLength = header(response.headers, "content-length");
-      if (typeof rawLength !== "string" || !/^\\d{1,10}$/.test(rawLength)) {
+      if (typeof rawLength !== "string" || !/^\d{1,10}$/.test(rawLength)) {
         throw new TypeError("The image source did not provide a valid content length.");
       }
       const contentLength = Number(rawLength);
