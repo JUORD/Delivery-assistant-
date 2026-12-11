@@ -196,7 +196,6 @@ class SecureResourceStorageTest {
     assertEquals("QUARANTINED", corrupt["state"])
   }
 
-}
 
   @Test
   fun deletesOnlyACommittedFileMatchingItsSizeFormatAndDigest() {
@@ -236,5 +235,4 @@ class SecureResourceStorageTest {
     )
     assertEquals("DELETED", result["state"])
   }
-
-
+}
