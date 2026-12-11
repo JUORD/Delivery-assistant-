@@ -102,6 +102,7 @@ export interface NativeResourceChunkResponse {
 }
 
 export interface NativeResourceStorageClient {
+  createLocalHandleId(): string;
   promoteTempFile(request: NativeResourcePromotionRequest): Promise<NativeResourcePromotionResponse>;
   verifyCommittedResource(request: NativeResourceVerificationRequest): Promise<NativeResourceVerificationResponse>;
   deleteCommittedResource(request: NativeResourceVerificationRequest): Promise<NativeResourceDeletionResponse>;
