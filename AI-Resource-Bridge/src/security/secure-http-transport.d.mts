@@ -3,7 +3,9 @@ export interface NativeSingleHopRequest {
   readonly url: string;
   readonly hostname: string;
   readonly pinnedAddresses: readonly string[];
-  readonly method: "GET" | "HEAD";
+  readonly method: "GET" | "HEAD" | "POST";
+  readonly credentialAlias?: string;
+  readonly bodyBase64?: string;
   readonly headers: Readonly<Record<string, string>>;
   readonly timeoutMs: number;
   readonly maxBytes: number;
@@ -21,7 +23,7 @@ export interface NativeSingleHopClient {
   cancel(requestId: string): void;
 }
 export interface SecureHttpRequestOptions {
-  method?: "GET" | "HEAD";
+  method?: "GET" | "HEAD" | "POST";
   headers?: Record<string, string>;
   maxBytes?: number;
   timeoutMs?: number;
