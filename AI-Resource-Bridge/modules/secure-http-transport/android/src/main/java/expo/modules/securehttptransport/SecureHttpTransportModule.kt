@@ -34,6 +34,10 @@ class SecureHttpTransportModule : Module() {
       transport.deleteTempFile(token, tempDownloadDirectory())
     }
 
+    AsyncFunction("listStagingFiles") {
+      SecureDownloadFileWriter(tempDownloadDirectory()).listStagingFiles()
+    }
+
     AsyncFunction("promoteTempFile") { request: Map<String, Any?> ->
       val token = request["tempFileToken"] as? String
         ?: throw IllegalArgumentException("Temporary file token is required.")
