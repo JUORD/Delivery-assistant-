@@ -15,9 +15,10 @@ import { nativeDnsResolver, nativeHttpClient, nativeResourceStorageClient } from
 import { initializeLocalResourceStorage } from "./src/storage/initialize-local-resource-storage.mjs";
 import type { AvailableLibraryResourceRecord } from "./src/storage/resource-repository.mjs";
 import type { ResourceCandidate } from "./src/types/resources";
-import { createDefaultSearchCoordinator } from "./src/search/create-default-search-coordinator.mjs";
+import { createDefaultSearchCoordinator, createDefaultWikimediaImageInspector } from "./src/search/create-default-search-coordinator.mjs";
 
 const searchCoordinator = createDefaultSearchCoordinator({ nativeHttpClient, nativeDnsResolver });
+const imageInspector = createDefaultWikimediaImageInspector({ nativeHttpClient, nativeDnsResolver });
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -39,6 +40,8 @@ export default function App() {
   const [searchResults, setSearchResults] = useState<readonly ResourceCandidate[]>([]);
   const [searchStatus, setSearchStatus] = useState("ابحث عن صور حقيقية عبر Wikimedia Commons");
   const [searching, setSearching] = useState(false);
+  const [inspectingId, setInspectingId] = useState<string | null>(null);
+  const [inspectionResults, setInspectionResults] = useState<Record<string, string>>({});
 
   const refreshLibrary = useCallback(async () => {
     if (!initializedStorage) return;
@@ -112,6 +115,23 @@ export default function App() {
       setSearchStatus("تعذر البحث الآمن. تحقق من اتصال الإنترنت ثم أعد المحاولة.");
     } finally {
       setSearching(false);
+    }
+  };
+
+  const inspectImageCandidate = async (candidate: ResourceCandidate) => {
+    if (inspectingId) return;
+    setInspectingId(candidate.id);
+    setInspectionResults(current => ({ ...current, [candidate.id]: "جارٍ فحص الرابط والحجم ونوع الملف..." }));
+    try {
+      const result = await imageInspector.inspect(candidate);
+      setInspectionResults(current => ({
+        ...current,
+        [candidate.id]: `اجتاز الفحص: ${result.summary.contentType} · ${formatBytes(result.summary.byteSize)} · ${result.binding.expectedExtension.toUpperCase()}`
+      }));
+    } catch {
+      setInspectionResults(current => ({ ...current, [candidate.id]: "فشل الفحص؛ لم يُسمح بالتنزيل." }));
+    } finally {
+      setInspectingId(null);
     }
   };
 
@@ -255,6 +275,19 @@ export default function App() {
               <Text style={styles.resourceMeta}>
                 {candidate.fileSizeBytes ? formatBytes(candidate.fileSizeBytes) : "الحجم غير معروف"} · Wikimedia Commons
               </Text>
+              <Pressable
+                accessibilityRole="button"
+                disabled={inspectingId !== null}
+                onPress={() => { void inspectImageCandidate(candidate); }}
+                style={({ pressed }) => [styles.inspectButton, pressed && styles.pressed, inspectingId !== null && styles.disabled]}
+              >
+                {inspectingId === candidate.id
+                  ? <ActivityIndicator color="#d9e8ff" />
+                  : <Text style={styles.inspectButtonText}>فحص المورد</Text>}
+              </Pressable>
+              {inspectionResults[candidate.id]
+                ? <Text style={styles.searchStatus}>{inspectionResults[candidate.id]}</Text>
+                : null}
             </View>
           ))}
         </View>
@@ -303,6 +336,8 @@ const styles = StyleSheet.create({
   searchButtonText: { color: "#d9e8ff", fontSize: 12, fontWeight: "700" },
   searchStatus: { color: "#bdc8d5", fontSize: 11, lineHeight: 18, textAlign: "right" },
   searchResult: { paddingVertical: 8, borderTopWidth: 1, borderTopColor: "#3a4c60", gap: 3 },
+  inspectButton: { minHeight: 34, alignSelf: "flex-start", paddingHorizontal: 13, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: "#293f56", borderWidth: 1, borderColor: "#526b85" },
+  inspectButtonText: { color: "#d9e8ff", fontSize: 11, fontWeight: "700" },
   searchResultTitle: { color: "#f3f6fa", fontSize: 12, fontWeight: "600", textAlign: "right" },
   sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 24, marginBottom: 10 },
   sectionTitle: { color: "#f3f6fa", fontSize: 18, fontWeight: "700" },
