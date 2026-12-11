@@ -1,5 +1,7 @@
 const MAX_REQUEST_BYTES = 1024 * 1024;
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
+const MAX_INPUT_CHARS = 128 * 1024;
+const MAX_COMPLETION_TOKENS = 2048;
 const REQUEST_TIMEOUT_MS = 30000;
 const RESPONSE_LIMIT_BYTES = 2 * 1024 * 1024;
 const PROVIDER_ID = /^[a-z][a-z0-9_-]{1,31}$/;
@@ -84,11 +86,16 @@ export function createOpenAICompatibleProvider({
         throw new TypeError("AI conversation must contain between 1 and 100 messages.");
       }
       if (!Array.isArray(tools) || tools.length > 32) throw new TypeError("AI tool list is invalid.");
+      const serializedMessages = JSON.stringify(messages);
+      if (serializedMessages.length > MAX_INPUT_CHARS) {
+        throw new RangeError("AI conversation exceeds the configured input limit.");
+      }
       const body = JSON.stringify({
         model,
         messages,
         ...(tools.length ? { tools, tool_choice: "auto" } : {}),
-        temperature: 0.2
+        temperature: 0.2,
+        max_completion_tokens: MAX_COMPLETION_TOKENS
       });
       const bodyBytes = utf8Encode(body);
       if (bodyBytes.length < 1 || bodyBytes.length > MAX_REQUEST_BYTES) {
