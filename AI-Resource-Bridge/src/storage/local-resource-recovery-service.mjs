@@ -20,8 +20,9 @@ export function createLocalResourceRecoveryService({ repository, storageClient }
     throw new TypeError("A native idempotent resource storage client is required.");
   }
 
-  return Object.freeze({
-    async recover() {
+  let recoveryPromise = null;
+
+  async function runRecovery() {
       const rows = await repository.listRecoverableCommits();
       const pending = [];
       let recovered = 0;
@@ -82,6 +83,15 @@ export function createLocalResourceRecoveryService({ repository, storageClient }
         recovered,
         pending: Object.freeze(pending)
       });
+  }
+
+  return Object.freeze({
+    recover() {
+      if (recoveryPromise) return recoveryPromise;
+      recoveryPromise = runRecovery().finally(() => {
+        recoveryPromise = null;
+      });
+      return recoveryPromise;
     }
   });
 }
