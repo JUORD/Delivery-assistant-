@@ -1,27 +1,53 @@
 const { withSettingsGradle } = require("@expo/config-plugins");
 
-/**
- * React Native's Gradle settings plugin resolves Foojay through the Gradle
- * Plugin Portal. Keep that repository explicitly available in generated
- * Android settings rather than relying on Maven Central or Google.
- */
+function withPluginPortal(source) {
+  if (typeof source !== "string") {
+    throw new TypeError("Android settings.gradle contents must be a string.");
+  }
+
+  const pluginManagementIndex = source.indexOf("pluginManagement");
+  if (pluginManagementIndex === -1) {
+    return [
+      "pluginManagement {",
+      "    repositories {",
+      "        gradlePluginPortal()",
+      "        google()",
+      "        mavenCentral()",
+      "    }",
+      "}",
+      "",
+      source
+    ].join("\n");
+  }
+
+  const openingBrace = source.indexOf("{", pluginManagementIndex);
+  if (openingBrace === -1) {
+    throw new Error("Malformed pluginManagement block in Android settings.gradle.");
+  }
+
+  const afterOpening = source.slice(openingBrace + 1);
+  const repositoriesMatch = /repositories\\s*\\{/.exec(afterOpening);
+  if (!repositoriesMatch) {
+    const repositoriesBlock = "\\n    repositories {\\n        gradlePluginPortal()\\n        google()\\n        mavenCentral()\\n    }";
+    return source.slice(0, openingBrace + 1) + repositoriesBlock + source.slice(openingBrace + 1);
+  }
+
+  const repositoriesOpening = openingBrace + 1 + repositoriesMatch.index + repositoriesMatch[0].length;
+  const repositoriesTail = source.slice(repositoriesOpening);
+  if (/gradlePluginPortal\\s*\\(/.test(repositoriesTail.split("}")[0] ?? "")) {
+    return source;
+  }
+
+  return source.slice(0, repositoriesOpening) +
+    "\\n        gradlePluginPortal()" +
+    source.slice(repositoriesOpening);
+}
+
 module.exports = function withGradlePluginPortal(config) {
   return withSettingsGradle(config, (modConfig) => {
-    const source = modConfig.modResults.contents;
-    const pluginManagement = /pluginManagement\s*\{[\s\S]*?repositories\s*\{/m;
-
-    if (!pluginManagement.test(source)) {
-      throw new Error("Unable to locate pluginManagement.repositories in Android settings.gradle.");
-    }
-
-    if (/pluginManagement\s*\{[\s\S]*?repositories\s*\{[\s\S]*?gradlePluginPortal\s*\(/m.test(source)) {
-      return modConfig;
-    }
-
-    modConfig.modResults.contents = source.replace(
-      pluginManagement,
-      (block) => `${block}\n        gradlePluginPortal()`
-    );
+    modConfig.modResults.contents = withPluginPortal(modConfig.modResults.contents);
     return modConfig;
   });
 };
+
+module.exports.withPluginPortal = withPluginPortal;
