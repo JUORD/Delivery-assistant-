@@ -44,7 +44,35 @@ class LocalResourceAccessGrantRegistryTest {
       pngBytes.size.toLong(), 1024, digest(pngBytes)
     )
     var time = 100_000L
-    val registry = LocalResourceAccessGrantRegistry(resources, { time }, { token })
+    val registry = LocalResourceAccessGrantRegistry(
+      resources,
+      { time },
+      { token },
+      { file, root ->
+        val canonical = file.canonicalFile
+        if (canonical.parentFile != root.canonicalFile || !canonical.isFile) {
+          throw IOException("Not a managed regular test file.")
+        }
+        val attributes = Files.readAttributes(
+          canonical.toPath(), java.nio.file.attribute.BasicFileAttributes::class.java,
+          java.nio.file.LinkOption.NOFOLLOW_LINKS
+        )
+        ResourceFileIdentity(
+          0L,
+          attributes.fileKey()?.toString()?.hashCode()?.toLong() ?: canonical.lastModified(),
+          attributes.size(),
+          attributes.lastModifiedTime().toMillis()
+        )
+      },
+      { file, expected, offset, count ->
+        val bytes = ByteArray(count)
+        java.io.RandomAccessFile(file, "r").use { input ->
+          input.seek(offset)
+          input.readFully(bytes)
+        }
+        bytes
+      }
+    )
     return Harness(registry, resources) { time = it }
   }
 
