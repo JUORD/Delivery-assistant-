@@ -139,7 +139,7 @@ export function createStorageQuotaManager({ database, quotaBytes = 512 * 1024 * 
          )`,
         now
       );
-      const released = await tx.runAsync(
+      const releasedTerminal = await tx.runAsync(
         `UPDATE storage_quota_reservations
          SET state = 'RELEASED', updated_at = ?
          WHERE state = 'RESERVED' AND operation_id IN (
@@ -147,9 +147,23 @@ export function createStorageQuotaManager({ database, quotaBytes = 512 * 1024 * 
          )`,
         now
       );
+      // A completed resource may have been deleted (or found missing) before
+      // the quota commit was durably written. Do not leave its reservation
+      // charged forever: MISSING means no committed bytes remain to account.
+      const releasedMissing = await tx.runAsync(
+        `UPDATE storage_quota_reservations
+         SET state = 'RELEASED', updated_at = ?
+         WHERE state = 'RESERVED' AND operation_id IN (
+           SELECT o.operation_id
+           FROM download_operations o
+           INNER JOIN resources r ON r.local_resource_id = o.local_resource_id
+           WHERE o.state = 'COMPLETED' AND r.state = 'MISSING'
+         )`,
+        now
+      );
       return Object.freeze({
         committed: Number(committed?.changes ?? 0),
-        released: Number(released?.changes ?? 0)
+        released: Number(releasedTerminal?.changes ?? 0) + Number(releasedMissing?.changes ?? 0)
       });
     });
   }
