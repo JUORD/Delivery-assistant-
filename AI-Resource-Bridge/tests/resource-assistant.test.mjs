@@ -105,8 +105,8 @@ test("assistant history does not expose mutable nested tool-call objects", async
   const toolMessage = exposed.find(message => message.role === "assistant" && message.tool_calls);
   assert.equal(toolMessage.tool_calls[0].id, "safe-id");
   assert.equal("extra" in toolMessage.tool_calls[0], false);
-  toolMessage.tool_calls[0].id = "mutated";
-  toolMessage.tool_calls[0].function.name = "evil_tool";
+  assert.throws(() => { toolMessage.tool_calls[0].id = "mutated"; }, TypeError);
+  assert.throws(() => { toolMessage.tool_calls[0].function.name = "evil_tool"; }, TypeError);
   const fresh = assistant.getHistory().find(message => message.role === "assistant" && message.tool_calls);
   assert.equal(fresh.tool_calls[0].id, "safe-id");
   assert.equal(fresh.tool_calls[0].function.name, "search_resources");
