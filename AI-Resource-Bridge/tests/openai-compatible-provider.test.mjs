@@ -86,3 +86,18 @@ test("provider rejects malformed tool arguments", async () => {
   });
   await assert.rejects(provider.complete({ messages: [{ role: "user", content: "find" }] }), /malformed tool arguments/);
 });
+
+
+test("provider closes the abort race between listener registration and native execution", async () => {
+  const { provider, requests } = setup({ choices: [{ message: { content: "should not execute" } }] });
+  const signal = {
+    aborted: false,
+    addEventListener() { this.aborted = true; },
+    removeEventListener() {}
+  };
+  await assert.rejects(
+    provider.complete({ messages: [{ role: "user", content: "hello" }], signal }),
+    /cancelled/
+  );
+  assert.equal(requests.length, 0);
+});
