@@ -306,6 +306,33 @@ test("passes MISSING and QUARANTINED states without inventing file metadata", as
   }
 });
 
+
+test("adapts native committed-resource deletion and rejects mismatched identities", async () => {
+  const { createNativeResourceStorageClient } = await import("../src/security/native-http-client.mjs");
+  const calls = [];
+  const client = createNativeResourceStorageClient({
+    async promoteTempFile() {},
+    async verifyCommittedResource() {},
+    async deleteCommittedResource(request) {
+      calls.push(request);
+      return { state: "DELETED", localResourceId: request.localResourceId };
+    }
+  });
+  const request = {
+    localResourceId: "local-abcdefghijklmnop",
+    extension: "png",
+    contentType: "image/png",
+    expectedByteCount: 24,
+    expectedSha256: "b".repeat(64)
+  };
+  assert.deepEqual(await client.deleteCommittedResource(request), {
+    state: "DELETED", localResourceId: request.localResourceId
+  });
+  assert.equal(calls.length, 1);
+  await assert.rejects(client.deleteCommittedResource({ ...request, expectedSha256: "invalid" }), /request is invalid/);
+});
+
+
 test("adapts bounded native staging listings and token-only deletion", async () => {
   const calls = [];
   const { createNativeResourceStorageClient } = await import("../src/security/native-http-client.mjs");
