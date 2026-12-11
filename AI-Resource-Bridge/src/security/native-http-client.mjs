@@ -163,8 +163,9 @@ const RESOURCE_MIME_TYPES = Object.freeze({
  * tokens and returns app-owned relative metadata, never an absolute path.
  */
 export function createNativeResourceStorageClient(nativeModule) {
-  if (!nativeModule || typeof nativeModule.promoteTempFile !== "function") {
-    throw new TypeError("The SecureHttpTransport resource-storage method is unavailable.");
+  if (!nativeModule || typeof nativeModule.promoteTempFile !== "function" ||
+      typeof nativeModule.verifyCommittedResource !== "function") {
+    throw new TypeError("The SecureHttpTransport resource-storage methods are unavailable.");
   }
 
   return Object.freeze({
@@ -204,6 +205,52 @@ export function createNativeResourceStorageClient(nativeModule) {
       }
 
       return Object.freeze({
+        localResourceId: response.localResourceId,
+        relativePath: response.relativePath,
+        byteCount: response.byteCount,
+        sha256: response.sha256,
+        validatedExtension: response.validatedExtension,
+        contentType: response.contentType
+      });
+    },
+
+    async verifyCommittedResource(request) {
+      if (!request || typeof request !== "object" ||
+          typeof request.localResourceId !== "string" || !LOCAL_RESOURCE_ID.test(request.localResourceId) ||
+          !SUPPORTED_DOWNLOAD_EXTENSIONS.has(request.extension) ||
+          typeof request.contentType !== "string" ||
+          !RESOURCE_MIME_TYPES[request.extension].has(request.contentType.toLowerCase()) ||
+          !Number.isSafeInteger(request.expectedByteCount) || request.expectedByteCount < 1 ||
+          request.expectedByteCount > 50 * 1024 * 1024 ||
+          typeof request.expectedSha256 !== "string" || !SHA256.test(request.expectedSha256)) {
+        throw new TypeError("Native resource-verification request is invalid.");
+      }
+
+      const response = await nativeModule.verifyCommittedResource({
+        localResourceId: request.localResourceId,
+        extension: request.extension,
+        contentType: request.contentType,
+        expectedByteCount: request.expectedByteCount,
+        expectedSha256: request.expectedSha256
+      });
+      if (!response || typeof response !== "object" ||
+          !["AVAILABLE", "MISSING", "QUARANTINED"].includes(response.state) ||
+          response.localResourceId !== request.localResourceId) {
+        throw new TypeError("Native resource-verification response is invalid.");
+      }
+      if (response.state !== "AVAILABLE") {
+        return Object.freeze({ state: response.state, localResourceId: response.localResourceId });
+      }
+      const expectedPath = `resources/${request.localResourceId}.${request.extension}`;
+      if (response.relativePath !== expectedPath ||
+          response.byteCount !== request.expectedByteCount ||
+          response.sha256 !== request.expectedSha256 ||
+          response.validatedExtension !== request.extension ||
+          response.contentType !== request.contentType) {
+        throw new TypeError("Native resource-verification metadata does not match SQLite.");
+      }
+      return Object.freeze({
+        state: "AVAILABLE",
         localResourceId: response.localResourceId,
         relativePath: response.relativePath,
         byteCount: response.byteCount,
