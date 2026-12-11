@@ -105,3 +105,14 @@ test("quota snapshots read usage and reservations inside one exclusive transacti
     quotaBytes: 1000, usedBytes: 125, reservedBytes: 0, availableBytes: 875
   });
 });
+
+
+test("rejects corrupted aggregate totals instead of trusting SQLite accounting", async () => {
+  const { db } = databaseHarness({ used: Number.MAX_SAFE_INTEGER });
+  const quota = createStorageQuotaManager({ database: db, quotaBytes: 1000 });
+  await assert.rejects(
+    quota.reserve({ operationId: "operation-002", bytes: 1 }),
+    /Insufficient local storage quota/
+  );
+  await assert.rejects(quota.getSnapshot(), /accounting is invalid/);
+});
