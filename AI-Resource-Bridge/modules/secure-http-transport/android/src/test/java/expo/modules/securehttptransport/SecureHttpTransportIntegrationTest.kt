@@ -11,6 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.io.IOException
+import android.util.Base64
 import java.net.InetAddress
 import java.net.UnknownHostException
 import java.util.concurrent.ExecutionException
