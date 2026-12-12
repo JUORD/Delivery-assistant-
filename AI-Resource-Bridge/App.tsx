@@ -219,8 +219,14 @@ export default function App() {
                     ? `تم الحفظ والتحقق: ${result.displayName} · ${formatBytes(result.byteSize)}`
                     : "اكتمل الطلب لكن المورد لم يصبح متاحًا."
                 }));
-              } catch {
-                setDownloadResults(current => ({ ...current, [candidate.id]: "فشل التنزيل أو التحقق؛ لم تتم إضافة المورد إلى المكتبة." }));
+              } catch (error) {
+                const detail = error instanceof Error
+                  ? error.message.replace(/[\r\n]+/g, " ").slice(0, 180)
+                  : "سبب غير معروف";
+                setDownloadResults(current => ({
+                  ...current,
+                  [candidate.id]: `فشل التنزيل أو التحقق: ${detail}. لم تتم إضافة المورد إلى المكتبة.`
+                }));
               } finally {
                 setDownloadingId(null);
               }
