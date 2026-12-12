@@ -43,8 +43,21 @@ export function createNativeHttpClient(nativeModule) {
           typeof response.bodyBase64 !== "string") {
         throw new TypeError("Native HTTP module returned an invalid response.");
       }
+      if (typeof response.finalUrl !== "string") {
+        throw new TypeError("Native HTTP module returned no final response URL.");
+      }
+      let finalUrl;
+      try {
+        finalUrl = new URL(response.finalUrl);
+      } catch {
+        throw new TypeError("Native HTTP module returned an invalid final response URL.");
+      }
+      if (finalUrl.protocol !== "https:" || finalUrl.username || finalUrl.password) {
+        throw new TypeError("Native HTTP module returned an unsafe final response URL.");
+      }
       return Object.freeze({
         status: response.status,
+        finalUrl: finalUrl.toString(),
         headers: Object.freeze({ ...response.headers }),
         body: decodeBase64Bytes(response.bodyBase64)
       });

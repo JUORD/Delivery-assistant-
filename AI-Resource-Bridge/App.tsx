@@ -1,25 +1,32 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   FlatList,
   Pressable,
   StatusBar,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View
 } from "react-native";
 import { openDatabaseAsync } from "expo-sqlite";
-import { nativeApprovalTokenFactory, nativeDnsResolver, nativeFileDownloadClient, nativeHttpClient, nativeResourceStorageClient } from "./modules/secure-http-transport";
+import { nativeApprovalTokenFactory, nativeDnsResolver, nativeFileDownloadClient, nativeHttpClient, nativeProviderCredentialClient, nativeResourceStorageClient } from "./modules/secure-http-transport";
 import { initializeLocalResourceStorage } from "./src/storage/initialize-local-resource-storage.mjs";
 import { createSafeUrlGuard } from "./src/security/safe-url.mjs";
 import { createDownloadApprovalGate } from "./src/security/download-approval-gate.mjs";
+import type { DownloadApprovalBinding } from "./src/security/download-approval-gate.mjs";
 import { createApprovedDownloadExecutor } from "./src/security/approved-download-executor.mjs";
 import { createLocalResourceDownloadService } from "./src/storage/local-resource-download-service.mjs";
 import type { AvailableLibraryResourceRecord } from "./src/storage/resource-repository.mjs";
 import type { ResourceCandidate } from "./src/types/resources";
 import { createDefaultSearchCoordinator, createDefaultWikimediaImageInspector } from "./src/search/create-default-search-coordinator.mjs";
+import { createOpenAICompatibleProvider } from "./src/ai/openai-compatible-provider.mjs";
+import { createResourceAssistant } from "./src/ai/resource-assistant.mjs";
+import { RESOURCE_TOOL_DEFINITIONS } from "./src/ai/resource-tool-definitions.mjs";
+import { createResourceToolHandlers } from "./src/dispatcher/resource-tool-handlers.mjs";
+import { createToolDispatcher } from "./src/dispatcher/tool-dispatcher.mjs";
 
 const searchCoordinator = createDefaultSearchCoordinator({ nativeHttpClient, nativeDnsResolver });
 const imageInspector = createDefaultWikimediaImageInspector({ nativeHttpClient, nativeDnsResolver });
@@ -50,6 +57,16 @@ export default function App() {
   const [downloadService, setDownloadService] = useState<ReturnType<typeof createLocalResourceDownloadService> | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadResults, setDownloadResults] = useState<Record<string, string>>({});
+  const [providerApiKey, setProviderApiKey] = useState("");
+  const [providerConfigured, setProviderConfigured] = useState(false);
+  const [connectingAI, setConnectingAI] = useState(false);
+  const [aiModel, setAiModel] = useState("gpt-4o-mini");
+  const [resourceAssistant, setResourceAssistant] = useState<ReturnType<typeof createResourceAssistant> | null>(null);
+  const [chatInput, setChatInput] = useState("");
+  const [chatMessages, setChatMessages] = useState<Array<{ role: "user" | "assistant"; content: string }>>([]);
+  const [aiStatus, setAiStatus] = useState("لم يتم ربط نموذج ذكاء اصطناعي بعد");
+  const [sendingAIMessage, setSendingAIMessage] = useState(false);
+  const inspectedCandidateCache = useRef(new Map<string, Awaited<ReturnType<typeof imageInspector.inspect>>>());
 
   const refreshLibrary = useCallback(async () => {
     if (!initializedStorage) return;
@@ -72,6 +89,11 @@ export default function App() {
       });
       if (!active) return;
       setInitializedStorage(initialized);
+      void nativeProviderCredentialClient.has("openai").then(configured => {
+        if (active) setProviderConfigured(configured);
+      }).catch(() => {
+        if (active) setProviderConfigured(false);
+      });
       const guard = createSafeUrlGuard({ resolveHost: async hostname => [...await nativeDnsResolver(hostname)] });
       const approvalGate = createDownloadApprovalGate({ tokenFactory: nativeApprovalTokenFactory });
       const approvedExecutor = createApprovedDownloadExecutor({
@@ -133,7 +155,9 @@ export default function App() {
       setSearchResults(result.candidates);
       setSearchStatus(result.candidates.length > 0
         ? `عُثر على ${result.candidates.length} نتيجة. الترخيص يحتاج مراجعة قبل الاستخدام.`
-        : "لم تظهر نتائج مطابقة. جرّب وصفًا آخر.");
+        : result.errors.length > 0
+          ? `تعذر الوصول إلى مصدر البحث (${result.errors.join("، ")}). تحقق من الاتصال ثم أعد المحاولة.`
+          : "اكتمل الاتصال بالمصدر دون نتائج مطابقة. جرّب وصفًا آخر.");
     } catch {
       setSearchStatus("تعذر البحث الآمن. تحقق من اتصال الإنترنت ثم أعد المحاولة.");
     } finally {
@@ -147,12 +171,20 @@ export default function App() {
     setInspectionResults(current => ({ ...current, [candidate.id]: "جارٍ فحص الرابط والحجم ونوع الملف..." }));
     try {
       const result = await imageInspector.inspect(candidate);
+      inspectedCandidateCache.current.set(candidate.id, result);
+      setInspectionBindings(current => ({ ...current, [candidate.id]: result }));
       setInspectionResults(current => ({
         ...current,
         [candidate.id]: `اجتاز الفحص: ${result.summary.contentType} · ${formatBytes(result.summary.byteSize)} · ${result.binding.expectedExtension.toUpperCase()}`
       }));
-    } catch {
-      setInspectionResults(current => ({ ...current, [candidate.id]: "فشل الفحص؛ لم يُسمح بالتنزيل." }));
+    } catch (error) {
+      inspectedCandidateCache.current.delete(candidate.id);
+      setInspectionBindings(current => {
+        const next = { ...current };
+        delete next[candidate.id];
+        return next;
+      });
+      setInspectionResults(current => ({ ...current, [candidate.id]: `فشل الفحص: ${error instanceof Error ? error.message.slice(0, 180) : "تعذر التحقق من المورد"}. لم يُسمح بالتنزيل.` }));
     } finally {
       setInspectingId(null);
     }
@@ -187,8 +219,14 @@ export default function App() {
                     ? `تم الحفظ والتحقق: ${result.displayName} · ${formatBytes(result.byteSize)}`
                     : "اكتمل الطلب لكن المورد لم يصبح متاحًا."
                 }));
-              } catch {
-                setDownloadResults(current => ({ ...current, [candidate.id]: "فشل التنزيل أو التحقق؛ لم تتم إضافة المورد إلى المكتبة." }));
+              } catch (error) {
+                const detail = error instanceof Error
+                  ? error.message.replace(/[\r\n]+/g, " ").slice(0, 180)
+                  : "سبب غير معروف";
+                setDownloadResults(current => ({
+                  ...current,
+                  [candidate.id]: `فشل التنزيل أو التحقق: ${detail}. لم تتم إضافة المورد إلى المكتبة.`
+                }));
               } finally {
                 setDownloadingId(null);
               }
@@ -197,6 +235,147 @@ export default function App() {
         }
       ]
     );
+  };
+
+
+  const confirmModelDownload = (candidateId: string): Promise<boolean> => new Promise(resolve => {
+    const inspected = inspectedCandidateCache.current.get(candidateId);
+    if (!inspected) {
+      Alert.alert("الفحص مطلوب", "لم يتم العثور على نتيجة فحص صالحة لهذا المورد. أعد البحث والفحص.");
+      resolve(false);
+      return;
+    }
+    const license = typeof inspected.metadata.license === "string"
+      ? inspected.metadata.license
+      : "غير معروف — تحقق من صفحة المصدر";
+    Alert.alert(
+      "موافقة صريحة على التنزيل",
+      `طلب النموذج تنزيل: ${inspected.metadata.displayName}\nالحجم الأقصى: ${formatBytes(inspected.binding.maxBytes)}\nالترخيص: ${license}\n\nلن يبدأ التنزيل إلا إذا وافقت الآن.`,
+      [
+        { text: "رفض", style: "cancel", onPress: () => resolve(false) },
+        { text: "أوافق على التنزيل", onPress: () => resolve(true) }
+      ],
+      { cancelable: false, onDismiss: () => resolve(false) }
+    );
+  });
+
+  const connectAIProvider = async () => {
+    if (connectingAI) return;
+    if (!initializedStorage?.localResourceAccessService || !downloadService) {
+      Alert.alert("التطبيق غير جاهز", "انتظر اكتمال تهيئة التخزين والتنزيل الآمن.");
+      return;
+    }
+    setConnectingAI(true);
+    setAiStatus("جارٍ إعداد الاتصال الآمن...");
+    try {
+      if (providerApiKey.trim()) {
+        await nativeProviderCredentialClient.store("openai", providerApiKey.trim());
+        setProviderApiKey("");
+      }
+      const configured = await nativeProviderCredentialClient.has("openai");
+      if (!configured) {
+        setAiStatus("أدخل مفتاح API لحفظه داخل Android Keystore.");
+        return;
+      }
+      const guard = createSafeUrlGuard({
+        resolveHost: async hostname => [...await nativeDnsResolver(hostname)]
+      });
+      const provider = createOpenAICompatibleProvider({
+        nativeHttpClient,
+        guard,
+        endpoint: "https://api.openai.com/v1/chat/completions",
+        credentialAlias: "openai",
+        model: aiModel.trim() || "gpt-4o-mini"
+      });
+      const handlers = createResourceToolHandlers({
+        searchCoordinator,
+        inspectCandidate: async (candidate, context) => {
+          const result = await imageInspector.inspect(candidate, context);
+          inspectedCandidateCache.current.set(candidate.id, result);
+          return result;
+        },
+        downloadResource: async (binding, metadata) => {
+          const approvedBinding: DownloadApprovalBinding = {
+            candidateId: binding.candidateId,
+            inspectedUrl: binding.inspectedUrl,
+            expectedExtension: binding.expectedExtension as DownloadApprovalBinding["expectedExtension"],
+            maxBytes: binding.maxBytes
+          };
+          if (typeof metadata.sourceId !== "string" || typeof metadata.displayName !== "string") {
+            throw new TypeError("Inspected resource metadata is invalid.");
+          }
+          const approvedMetadata = {
+            sourceId: metadata.sourceId,
+            displayName: metadata.displayName
+          };
+          const result = await downloadService.download(approvedBinding, approvedMetadata);
+          await refreshLibrary();
+          return result;
+        },
+        localResourceAccessService: initializedStorage.localResourceAccessService
+      });
+      const dispatcher = createToolDispatcher({
+        handlers,
+        authorizeDownload: async ({ candidateId }) => confirmModelDownload(candidateId)
+      });
+      const runtime = createResourceAssistant({
+        provider,
+        dispatchTool: dispatcher,
+        toolDefinitions: RESOURCE_TOOL_DEFINITIONS
+      });
+      setResourceAssistant(runtime);
+      setProviderConfigured(true);
+      setChatMessages([]);
+      setAiStatus("تم إعداد مزود OpenAI. أرسل رسالة لاختبار النموذج والأدوات.");
+    } catch {
+      setAiStatus("تعذر إعداد الاتصال. تحقق من المفتاح وإعدادات الشبكة.");
+    } finally {
+      setConnectingAI(false);
+    }
+  };
+
+  const removeAIProviderCredential = async () => {
+    try {
+      await nativeProviderCredentialClient.delete("openai");
+      setProviderConfigured(false);
+      setResourceAssistant(null);
+      setChatMessages([]);
+      setAiStatus("تم حذف بيانات اعتماد المزود من التخزين الآمن.");
+    } catch {
+      setAiStatus("تعذر حذف بيانات اعتماد المزود.");
+    }
+  };
+
+  const sendAIMessage = async () => {
+    const message = chatInput.trim();
+    if (!resourceAssistant || !message || sendingAIMessage) return;
+    setChatInput("");
+    setSendingAIMessage(true);
+    setChatMessages(current => [...current, { role: "user", content: message }]);
+    setAiStatus("النموذج يعالج الطلب...");
+    try {
+      const result = await resourceAssistant.sendMessage(message, {
+        onToolEvent: event => setAiStatus(event.isError
+          ? `تعذر تنفيذ الأداة: ${event.name}`
+          : `تم تنفيذ الأداة: ${event.name}`)
+      });
+      const visible = result.history
+        .filter((item: Record<string, unknown>) =>
+          (item.role === "user" || item.role === "assistant") &&
+          typeof item.content === "string" && item.content.trim().length > 0
+        )
+        .map((item: Record<string, unknown>) => ({
+          role: item.role as "user" | "assistant",
+          content: item.content as string
+        }));
+      setChatMessages(visible.slice(-12));
+      setAiStatus(`اكتمل الرد. الأدوات المنفذة: ${result.toolCallsExecuted}`);
+    } catch {
+      setAiStatus("تعذر إكمال الطلب. تحقق من اتصال المزود أو ابدأ محادثة جديدة.");
+      setChatMessages(current => [...current, { role: "assistant", content: "تعذر إكمال الطلب. حاول مرة أخرى." }]);
+    } finally {
+      setSendingAIMessage(false);
+    }
   };
 
   const testLocalAccess = async (item: AvailableLibraryResourceRecord) => {
@@ -302,13 +481,81 @@ export default function App() {
   return (
     <View style={styles.screen}>
       <StatusBar barStyle="light-content" />
-      <View style={styles.panel}>
+      <ScrollView style={styles.panel} contentContainerStyle={styles.panelContent} keyboardShouldPersistTaps="handled">
         <Text style={styles.eyebrow}>DELIVERY ASSISTANT</Text>
         <Text style={styles.title}>AI Resource Bridge</Text>
         <Text style={styles.status}>{storageStatus}</Text>
         <Text style={styles.recovery}>{recoveryStatus}</Text>
         <Text style={styles.maintenance}>{maintenanceStatus}</Text>
         <Text style={styles.maintenance}>{accessTestStatus}</Text>
+        <View style={styles.aiPanel}>
+          <Text style={styles.sectionTitle}>ربط نموذج الذكاء الاصطناعي</Text>
+          <Text style={styles.resourceMeta}>يُحفظ مفتاح API مشفرًا باستخدام Android Keystore، ولا يُرسل ضمن رسائل المحادثة.</Text>
+          <TextInput
+            value={providerApiKey}
+            onChangeText={setProviderApiKey}
+            placeholder={providerConfigured ? "مفتاح محفوظ — أدخل مفتاحًا جديدًا للاستبدال" : "أدخل مفتاح OpenAI API"}
+            placeholderTextColor="#8295a8"
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={!connectingAI}
+            style={styles.searchInput}
+          />
+          <TextInput
+            value={aiModel}
+            onChangeText={setAiModel}
+            placeholder="gpt-4o-mini"
+            placeholderTextColor="#8295a8"
+            autoCapitalize="none"
+            autoCorrect={false}
+            editable={!connectingAI}
+            style={styles.searchInput}
+          />
+          <View style={styles.aiActions}>
+            <Pressable
+              accessibilityRole="button"
+              disabled={connectingAI || (!providerApiKey.trim() && !providerConfigured) || !initializedStorage}
+              onPress={() => { void connectAIProvider(); }}
+              style={({ pressed }) => [styles.searchButton, styles.aiConnectButton, pressed && styles.pressed, (connectingAI || (!providerApiKey.trim() && !providerConfigured) || !initializedStorage) && styles.disabled]}
+            >
+              {connectingAI ? <ActivityIndicator color="#d9e8ff" /> : <Text style={styles.searchButtonText}>حفظ المفتاح وتجهيز النموذج</Text>}
+            </Pressable>
+            {providerConfigured ? (
+              <Pressable accessibilityRole="button" onPress={() => { void removeAIProviderCredential(); }} style={({ pressed }) => [styles.deleteButton, pressed && styles.pressed]}>
+                <Text style={styles.deleteText}>حذف المفتاح</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          <Text style={styles.searchStatus}>{aiStatus}</Text>
+          {resourceAssistant ? (
+            <View style={styles.chatPanel}>
+              {chatMessages.slice(-8).map((message, index) => (
+                <View key={`${index}-${message.role}`} style={message.role === "user" ? styles.userBubble : styles.assistantBubble}>
+                  <Text style={styles.chatRole}>{message.role === "user" ? "أنت" : "المساعد"}</Text>
+                  <Text style={styles.chatText}>{message.content}</Text>
+                </View>
+              ))}
+              <TextInput
+                value={chatInput}
+                onChangeText={setChatInput}
+                placeholder="اطلب البحث عن مورد أو قراءة ملف محفوظ..."
+                placeholderTextColor="#8295a8"
+                editable={!sendingAIMessage}
+                multiline
+                style={styles.chatInput}
+              />
+              <Pressable
+                accessibilityRole="button"
+                disabled={sendingAIMessage || !chatInput.trim()}
+                onPress={() => { void sendAIMessage(); }}
+                style={({ pressed }) => [styles.searchButton, pressed && styles.pressed, (sendingAIMessage || !chatInput.trim()) && styles.disabled]}
+              >
+                {sendingAIMessage ? <ActivityIndicator color="#d9e8ff" /> : <Text style={styles.searchButtonText}>إرسال إلى النموذج</Text>}
+              </Pressable>
+            </View>
+          ) : null}
+        </View>
         <View style={styles.searchPanel}>
           <Text style={styles.sectionTitle}>بحث حقيقي عن الصور</Text>
           <TextInput
@@ -386,29 +633,40 @@ export default function App() {
             style={styles.list}
             contentContainerStyle={styles.listContent}
             initialNumToRender={8}
+            scrollEnabled={false}
           />
         )}
         <Text style={styles.description}>
-          البحث والتنزيل الآمن متاحان حاليًا للصور عبر Wikimedia Commons فقط. لم يتم تفعيل مزودات البحث الأخرى أو ربط نموذج ذكاء اصطناعي فعلي بعد.
+          البحث عن الموارد متاح حاليًا عبر Wikimedia Commons للصور فقط. يمكن ربط نموذج OpenAI الآن؛ وتظل موافقة التنزيل مطلوبة من واجهة التطبيق.
           لا تعرض المكتبة مسارات الملفات الداخلية، ولا يُنفذ الحذف إلا بعد تأكيد صريح والتحقق من هوية الملف.
         </Text>
         <View style={styles.indicator}>
           <View style={styles.dot} />
           <Text style={styles.indicatorText}>Private storage · Recovery · Verified deletion</Text>
         </View>
-      </View>
+      </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, justifyContent: "center", padding: 20, backgroundColor: "#10151d" },
-  panel: { maxHeight: "94%", padding: 22, borderRadius: 20, backgroundColor: "#1a2431", borderWidth: 1, borderColor: "#2b3a4c" },
+  panel: { maxHeight: "94%", borderRadius: 20, backgroundColor: "#1a2431", borderWidth: 1, borderColor: "#2b3a4c" },
+  panelContent: { padding: 22, paddingBottom: 30 },
   eyebrow: { color: "#8da8c5", fontSize: 11, fontWeight: "700", letterSpacing: 2 },
   title: { color: "#f3f6fa", fontSize: 27, fontWeight: "700", marginTop: 12 },
   status: { color: "#b9d5c5", fontSize: 16, fontWeight: "600", marginTop: 18, textAlign: "right" },
   recovery: { color: "#d8c99d", fontSize: 12, lineHeight: 20, marginTop: 8, textAlign: "right" },
   maintenance: { color: "#a8c2d8", fontSize: 11, lineHeight: 18, marginTop: 7, textAlign: "right" },
+  aiPanel: { marginTop: 16, padding: 14, borderRadius: 13, backgroundColor: "#202d3b", borderWidth: 1, borderColor: "#3a4c60", gap: 9 },
+  aiActions: { flexDirection: "row", alignItems: "center", gap: 8 },
+  aiConnectButton: { flex: 1, paddingHorizontal: 8 },
+  chatPanel: { marginTop: 10, gap: 8 },
+  userBubble: { alignSelf: "flex-end", maxWidth: "90%", backgroundColor: "#29445a", padding: 10, borderRadius: 12 },
+  assistantBubble: { alignSelf: "flex-start", maxWidth: "90%", backgroundColor: "#26372f", padding: 10, borderRadius: 12 },
+  chatRole: { color: "#9fb7cc", fontSize: 10, fontWeight: "700", marginBottom: 4 },
+  chatText: { color: "#eef3f8", fontSize: 13, lineHeight: 19, textAlign: "right" },
+  chatInput: { minHeight: 56, maxHeight: 120, borderWidth: 1, borderColor: "#42556a", borderRadius: 10, color: "#f3f6fa", padding: 12, textAlign: "right" },
   searchPanel: { marginTop: 18, padding: 14, borderRadius: 13, backgroundColor: "#202d3b", borderWidth: 1, borderColor: "#3a4c60", gap: 9 },
   searchInput: { minHeight: 44, borderRadius: 9, paddingHorizontal: 12, color: "#f3f6fa", backgroundColor: "#111b27", borderWidth: 1, borderColor: "#40536a", textAlign: "left" },
   searchButton: { minHeight: 42, alignItems: "center", justifyContent: "center", borderRadius: 9, backgroundColor: "#34516f" },

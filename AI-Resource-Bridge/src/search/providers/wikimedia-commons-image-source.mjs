@@ -67,7 +67,10 @@ export function createWikimediaCommonsImageSource({ transport } = {}) {
 
       const response = await transport.request(makeSearchUrl(request), {
         method: "GET",
-        headers: { accept: "application/json" },
+        headers: {
+          accept: "application/json",
+          "user-agent": "DeliveryAssistant/0.1 (https://github.com/JUORD/Delivery-assistant-; Android resource search)"
+        },
         maxBytes: MAX_RESPONSE_BYTES,
         timeoutMs: 15000,
         maxRedirects: 2,

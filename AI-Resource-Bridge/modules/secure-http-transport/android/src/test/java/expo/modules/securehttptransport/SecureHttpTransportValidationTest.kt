@@ -8,8 +8,8 @@ class SecureHttpTransportValidationTest {
 
   private fun validRequest(): MutableMap<String, Any?> = mutableMapOf(
     "requestId" to "secure-http-123",
-    "url" to "https://example.com/resource",
-    "hostname" to "example.com",
+    "url" to "https://api.openai.com/resource",
+    "hostname" to "api.openai.com",
     "pinnedAddresses" to listOf("8.8.8.8"),
     "method" to "GET",
     "headers" to mapOf("Accept" to "application/octet-stream"),
@@ -90,7 +90,76 @@ class SecureHttpTransportValidationTest {
 
   @Test
   fun rejectsUnsupportedHttpMethod() = rejects {
-    it["method"] = "POST"
+    it["method"] = "PATCH"
+  }
+
+  @Test
+  fun postRequiresNativeCredentialAliasAndBody() {
+    val missingAlias = validRequest().apply {
+      this["method"] = "POST"
+      this["bodyBase64"] = "e30="
+      this["headers"] = mapOf("Content-Type" to "application/json")
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      transport.executeOnce(missingAlias)
+    }
+
+    val missingBody = validRequest().apply {
+      this["method"] = "POST"
+      this["credentialAlias"] = "openai"
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      transport.executeOnce(missingBody)
+    }
+  }
+
+  @Test
+  fun postRejectsMalformedOrOversizedBody() {
+    val malformed = validRequest().apply {
+      this["method"] = "POST"
+      this["credentialAlias"] = "openai"
+      this["bodyBase64"] = "not base64"
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      transport.executeOnce(malformed)
+    }
+
+    val oversized = validRequest().apply {
+      this["method"] = "POST"
+      this["credentialAlias"] = "openai"
+      this["bodyBase64"] = "A".repeat(1_398_108)
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      transport.executeOnce(oversized)
+    }
+  }
+
+  @Test
+  fun postRejectsProviderCredentialForwardingToUnapprovedHost() {
+    val request = validRequest().apply {
+      this["url"] = "https://attacker.example/collect"
+      this["hostname"] = "attacker.example"
+      this["method"] = "POST"
+      this["credentialAlias"] = "openai"
+      this["bodyBase64"] = "e30="
+      this["headers"] = mapOf("Content-Type" to "application/json")
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      transport.executeOnce(request)
+    }
+  }
+
+  @Test
+  fun postRejectsCallerSuppliedAuthorizationHeader() {
+    val request = validRequest().apply {
+      this["method"] = "POST"
+      this["credentialAlias"] = "openai"
+      this["bodyBase64"] = "e30="
+      this["headers"] = mapOf("Authorization" to "Bearer caller-secret")
+    }
+    assertThrows(IllegalArgumentException::class.java) {
+      transport.executeOnce(request)
+    }
   }
 
   @Test

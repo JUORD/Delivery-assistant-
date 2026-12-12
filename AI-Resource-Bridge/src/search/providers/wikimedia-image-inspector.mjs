@@ -44,7 +44,10 @@ export function createWikimediaImageInspector({ transport } = {}) {
 
       const response = await transport.request(candidate.downloadUrl, {
         method: "HEAD",
-        headers: { accept: "image/png,image/jpeg" },
+        headers: {
+          accept: "image/png,image/jpeg",
+          "user-agent": "DeliveryAssistant/0.1 (https://github.com/JUORD/Delivery-assistant-; Android resource inspection)"
+        },
         maxBytes: 1,
         timeoutMs: 15000,
         maxRedirects: 2,

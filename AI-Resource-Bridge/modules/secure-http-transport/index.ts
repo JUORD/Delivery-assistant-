@@ -13,3 +13,7 @@ export const nativeApprovalTokenFactory = createNativeApprovalTokenFactory(Secur
 export const nativeResourceStorageClient = createNativeResourceStorageClient(SecureHttpTransport);
 
 export const nativeDnsResolver = createNativeDnsResolver(SecureHttpTransport);
+
+import { createProviderCredentialClient } from "../../src/ai/provider-credential-client.mjs";
+
+export const nativeProviderCredentialClient = createProviderCredentialClient(SecureHttpTransport);

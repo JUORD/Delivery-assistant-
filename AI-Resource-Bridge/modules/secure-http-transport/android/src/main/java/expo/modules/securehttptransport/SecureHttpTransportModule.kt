@@ -7,7 +7,14 @@ import java.net.Inet4Address
 import java.net.InetAddress
 
 class SecureHttpTransportModule : Module() {
-  private val transport = SecureHttpTransport()
+  private val credentialVault by lazy {
+    val context = appContext.reactContext
+      ?: throw IllegalStateException("Android application context is unavailable.")
+    AiProviderCredentialVault(context)
+  }
+  private val transport by lazy {
+    SecureHttpTransport(credentialReader = { providerId -> credentialVault.read(providerId) })
+  }
   private val accessGrants by lazy { LocalResourceAccessGrantRegistry(permanentResourceDirectory()) }
 
   private fun exactLong(value: Any?, label: String): Long {
@@ -34,6 +41,22 @@ class SecureHttpTransportModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("SecureHttpTransport")
+
+    AsyncFunction("storeAiProviderCredential") { request: Map<String, Any?> ->
+      val providerId = request["providerId"] as? String
+        ?: throw IllegalArgumentException("Provider identifier is required.")
+      val apiKey = request["apiKey"] as? String
+        ?: throw IllegalArgumentException("Provider API key is required.")
+      mapOf("stored" to credentialVault.store(providerId, apiKey))
+    }
+
+    Function("hasAiProviderCredential") { providerId: String ->
+      mapOf("configured" to credentialVault.contains(providerId))
+    }
+
+    Function("deleteAiProviderCredential") { providerId: String ->
+      mapOf("deleted" to credentialVault.delete(providerId))
+    }
 
     AsyncFunction("resolveHost") { hostname: String ->
       PublicIpv4Resolver.resolve(hostname) { InetAddress.getAllByName(it).toList() }

@@ -15,53 +15,113 @@ permissions:
   contents: read
 
 concurrency:
-  group: ai-resource-bridge-ci-${{ github.ref }}
+  group: ai-resource-bridge-ci-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
   validate:
-    name: Validate JavaScript and Android native module
+    name: Validate JavaScript and Expo configuration
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: AI-Resource-Bridge
-
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "22.13"
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: TypeScript type check
+        run: npm run typecheck
+      - name: JavaScript smoke tests
+        run: npm test
+      - name: Expo dependency compatibility check
+        run: npm run expo:check
+      - name: Expo Doctor
+        run: npx expo-doctor
 
+  android-unit-tests:
+    name: Android native unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: AI-Resource-Bridge
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.13"
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-
+          cache: gradle
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-
-      - name: TypeScript type check
-        run: npm run typecheck
-
-      - name: JavaScript smoke tests
-        run: npm test
-
-      - name: Expo dependency compatibility check
-        run: npm run expo:check
-
-      - name: Expo Doctor
-        run: npx expo-doctor
-
       - name: Generate Android native project
         run: npx expo prebuild --platform android --no-install --non-interactive
-
-      - name: Compile Android app and run native unit tests
+      - name: Run native unit tests
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew :app:assembleDebug testDebugUnitTest --no-daemon --stacktrace
+          timeout 24m ./gradlew testDebugUnitTest --no-daemon --stacktrace
+      - name: Upload Android unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-unit-test-reports
+          path: |
+            AI-Resource-Bridge/modules/secure-http-transport/android/build/reports/tests/testDebugUnitTest/**
+            AI-Resource-Bridge/modules/secure-http-transport/android/build/test-results/testDebugUnitTest/**
+          if-no-files-found: warn
+          retention-days: 7
+
+  android-apk:
+    name: Build and verify installable Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: AI-Resource-Bridge
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.13"
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Generate Android native project
+        run: npx expo prebuild --platform android --no-install --non-interactive
+      - name: Assemble release APK
+        run: |
+          cd android
+          chmod +x gradlew
+          timeout 24m ./gradlew :app:assembleRelease --no-daemon --stacktrace
+      - name: Verify APK contains the packaged JavaScript bundle
+        run: |
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          unzip -Z1 "$APK" | grep -E '^assets/index\.android\.bundle(\.hbc)?$'
+      - name: Upload installable Android APK with bundled JavaScript
+        uses: actions/upload-artifact@v4
+        with:
+          name: delivery-assistant-installable-apk
+          path: AI-Resource-Bridge/android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 7

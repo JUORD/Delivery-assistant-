@@ -25,7 +25,8 @@ test("Expo config declares an Android application", async () => {
 test("application entry screen exists and does not claim unfinished features", async () => {
   const app = await read("../App.tsx");
   assert.match(app, /export default function App/);
-  assert.match(app, /لم يتم تفعيل مزودات البحث/);
+  assert.match(app, /Wikimedia Commons/);
+  assert.match(app, /ربط نموذج الذكاء الاصطناعي/);
   assert.match(app, /initializeLocalResourceStorage/);
 });
 

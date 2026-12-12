@@ -35,6 +35,7 @@ test("inspector uses bounded secure HEAD and returns a trusted binding", async (
   assert.equal(captured.url, candidate.downloadUrl);
   assert.equal(captured.options.method, "HEAD");
   assert.equal(captured.options.maxBytes, 1);
+  assert.ok(captured.options.headers["user-agent"].startsWith("DeliveryAssistant/0.1 ("));
   assert.equal(result.binding.expectedExtension, "png");
   assert.equal(result.binding.maxBytes, 2048);
   assert.equal(result.metadata.license, "CC BY-SA 4.0");

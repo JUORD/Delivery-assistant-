@@ -50,6 +50,7 @@ test("Wikimedia source uses secure transport and returns validated image metadat
   assert.equal(results[0].metadata.license, "CC BY-SA 4.0");
   assert.equal(results[0].downloadUrl, "https://upload.wikimedia.org/example/blue-car.png");
   assert.equal(captured.options.maxBytes, 2 * 1024 * 1024);
+  assert.ok(captured.options.headers["user-agent"].startsWith("DeliveryAssistant/0.1 ("));
   assert.equal(captured.options.maxRedirects, 2);
   assert.equal(new URL(captured.url).hostname, "commons.wikimedia.org");
 });
